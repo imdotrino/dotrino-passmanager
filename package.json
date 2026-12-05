@@ -12,7 +12,13 @@
     ],
     "site": "pass",
     "dist": "web",
-    "build": "true"
+    "build": "true",
+    "release": {
+      "tags": {
+        "v": "lib"
+      },
+      "check": "npm install && npm test && npx --yes @dotrino/roadmap@latest check"
+    }
   },
   "bin": {
     "dotrino-passmanager": "bin/passmanager.js"
