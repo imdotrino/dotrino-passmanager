@@ -826,6 +826,9 @@ function watchBackup (tr, of) {
       (e) => {
         if (!mine()) return
         if (NO_ANSWER.has(e?.code)) setBackup(of, { state: 'error', error: { code: e.code } })
+        // Contestó, pero que NO: este aparato no tiene `passwords`. Contarlo como «al día»
+        // escondía justo lo que hay que arreglar.
+        else if (e?.code === CODES.DENIED) setBackup(of, { state: 'error', error: { code: 'unauthorized', reason: 'no-permission' } })
         else setBackup(of, { state: 'synced', lastSyncAt: Date.now() })
       }
     )
@@ -853,15 +856,22 @@ async function vaultState ({ probe = false, retry = false } = {}) {
       setBackup(prof.id, { state: 'syncing' })
       let timer
       try {
-        await connect()
-        const answer = transport.request('pm2.recipients', {})
+        // EL TOPE CUENTA DESDE ANTES DE CONECTAR. Contaba después de `connect()`, así que
+        // si algo se quedaba colgado ahí el estado no salía nunca de «Sincronizando…».
+        const answer = (async () => {
+          await connect()
+          return transport.request('pm2.recipients', {})
+        })()
         const late = new Promise((_, reject) => {
           timer = setTimeout(() => reject(new VaultError(CODES.UNREACHABLE, 'the vault did not answer')), PROBE_MS)
         })
         await Promise.race([answer, late])
       } catch (e) {
         if (e?.code === CODES.NO_LINK) setBackup(prof.id, { state: 'off', reason: 'not-paired' })
-        else if (e?.code === CODES.DENIED || e?.code === CODES.NOT_ALLOWED) setBackup(prof.id, { state: 'error', error: { code: 'unauthorized' } })
+        // `denied` es que la bóveda contesta pero a este aparato le falta el permiso
+        // `passwords`: se arregla dándoselo, no volviendo a enlazar (topbar ≥ 0.17.4).
+        else if (e?.code === CODES.DENIED) setBackup(prof.id, { state: 'error', error: { code: 'unauthorized', reason: 'no-permission' } })
+        else if (e?.code === CODES.NOT_ALLOWED) setBackup(prof.id, { state: 'error', error: { code: 'unauthorized' } })
         else setBackup(prof.id, { state: 'error', error: { code: e?.code || CODES.UNREACHABLE } })
       } finally {
         clearTimeout(timer)

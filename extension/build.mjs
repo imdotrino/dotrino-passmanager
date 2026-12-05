@@ -74,6 +74,7 @@ const DESNUDOS = {
   '@dotrino/roadmap': 'roadmap/index.js',
   '@dotrino/passmanager': 'passmanager/index.js',
   '@dotrino/passmanager/sealed': 'passmanager/sealed/index.js',
+  '@dotrino/passmanager/match': 'passmanager/match.js',
   '@dotrino/store/core': 'store/core.js',
   '@dotrino/proxy-client': 'proxy-client/index.js',
 }
