@@ -9,7 +9,10 @@
       "pwa",
       "ios",
       "android"
-    ]
+    ],
+    "site": "pass",
+    "dist": "web",
+    "build": "true"
   },
   "bin": {
     "dotrino-passmanager": "bin/passmanager.js"
