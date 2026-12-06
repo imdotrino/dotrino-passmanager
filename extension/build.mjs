@@ -43,7 +43,9 @@ console.log('vendor: sealed/* → the copy of @dotrino/identity/content')
 // la pestaña de bóveda (`logins.js`). Y lo que importa: compat, roadmap y las reglas del
 // almacén. La librería de contraseñas ya viaja arriba (`vendor/passmanager`).
 const VAULT_FILES = ['index.js', 'enroll.js', 'protocol.js', 'passwordLogins.js', 'loginClient.js', 'b64.js',
-  'browser.js', 'procContext.js', 'sealed.js', 'admin.js', 'revocation.js']
+  'browser.js', 'procContext.js', 'sealed.js', 'admin.js', 'revocation.js',
+  // ABRIR EL CAJÓN `transport` (identity ≥ 0.142.0, `vaultTransport`).
+  'drawer.js']
 await mkdir(join(vendor, 'vault/core'), { recursive: true })
 for (const f of VAULT_FILES) await cp(join(here, '../../dotrino-vault/lib/src/', f), join(vendor, 'vault/', f))
 await cp(join(here, '../../dotrino-vault/lib/src/core'), join(vendor, 'vault/core'), { recursive: true })
@@ -241,13 +243,23 @@ for (const f of identityFiles) await cp(join(identitySrc, f), join(vendor, 'iden
 // Un service worker no admite `import()` DINÁMICO (lo prohíbe la especificación, no
 // Chrome). El núcleo lo usa para cargar el transporte perezosamente, que en una página
 // es lo correcto; aquí se convierte en estático y apuntando a la copia que viaja.
+// Lo mismo con lo de `@dotrino/vault` que carga el transporte del perfil (`drawer`, `sealed`).
+const STATIC = [
+  ['@dotrino/proxy-client', '__proxy', '../proxy-client/index.js'],
+  ['@dotrino/vault/drawer', '__vaultDrawer', '../vault/drawer.js'],
+  ['@dotrino/vault/sealed', '__vaultSealed', '../vault/sealed.js']
+]
 for (const f of ['core.js', 'remote.js']) {
   const at = join(vendor, 'identity/', f)
-  const code = await readFile(at, 'utf8')
-  if (!code.includes("await import('@dotrino/proxy-client')")) continue
-  await writeFile(at,
-    "import * as __proxy from '../proxy-client/index.js'\n" +
-    code.replace(/await import\('@dotrino\/proxy-client'\)/g, '__proxy'))
+  let code = await readFile(at, 'utf8')
+  let head = ''
+  for (const [spec, name, rel] of STATIC) {
+    const dyn = `await import('${spec}')`
+    if (!code.includes(dyn)) continue
+    head += `import * as ${name} from '${rel}'\n`
+    code = code.split(dyn).join(name)
+  }
+  if (head) await writeFile(at, head + code)
 }
 console.log('vendor: dotrino-identity/vault/ →', [...identityFiles].sort().join(', '))
 
