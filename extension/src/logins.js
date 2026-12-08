@@ -242,7 +242,7 @@ export async function serveLogins ({ proxyUrl = null } = {}) {
     // `myEncPub`/`myEncPrivateKey`: la llave de transporte de la bóveda, para abrir lo que sus
     // aparatos le sellan con el sobre del pilar (`dotrino-vault/docs/sealed-requests.md`).
     makeClient: ({ url, acceptDirectFrom, myEncPub, myEncPrivateKey }) => {
-      client = new WebSocketProxyClient({ url, enableWebRTC: false, autoReconnect: true, sealing: identitySealing(sellador), acceptDirectFrom, ...(myEncPrivateKey ? { myEncPub, myEncPrivateKey } : {}) })
+      client = new WebSocketProxyClient({ url, autoReconnect: true, sealing: identitySealing(sellador), acceptDirectFrom, ...(myEncPrivateKey ? { myEncPub, myEncPrivateKey } : {}) })
       return client
     },
     opaque: opaqueServer,
@@ -326,7 +326,7 @@ export async function enterWithPassword ({ address, password, remember = false, 
     throw Object.assign(new Error('password required'), { code: 'no-password' })
   }
   const url = proxyUrl || PROXY_URL
-  const client = new WebSocketProxyClient({ url, enableWebRTC: false, autoReconnect: false })
+  const client = new WebSocketProxyClient({ url, autoReconnect: false, acceptDirectFrom: () => false })
   await client.connect()
   let entrada
   try {
@@ -362,7 +362,7 @@ export async function leaveLogin ({ proxyUrl = null } = {}) {
     const meta = await alWorker('id.loginMeta')
     if (meta?.sid && meta.publickey) {
       const client = new WebSocketProxyClient({
-        url: proxyUrl || meta.proxy || PROXY_URL, enableWebRTC: false, autoReconnect: false
+        url: proxyUrl || meta.proxy || PROXY_URL, autoReconnect: false, acceptDirectFrom: () => false
       })
       await client.connect()
       try {

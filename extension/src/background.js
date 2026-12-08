@@ -906,9 +906,10 @@ async function connect () {
 
   client = new WebSocketProxyClient({
     url: v.proxy || PROXY_URL,
-    // RTCPeerConnection no existe en un service worker: con WebRTC activo la
-    // negociación revienta. Y tampoco haría falta aquí.
-    enableWebRTC: false,
+    // WebRTC encendido (regla dura 2026-12-08). En un service worker no hay
+    // RTCPeerConnection y el pilar sigue sin él (proxy-client ≥ 0.57.1 no espera en vano);
+    // y nadie negocia un canal con este cliente.
+    acceptDirectFrom: () => false,
     // La garantía: nada en claro sale ni entra. Sin esto el proxio vería a qué sitio
     // se le pide credencial y cuál se devuelve.
     requireSealed: true,
