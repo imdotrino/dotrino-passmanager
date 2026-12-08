@@ -442,9 +442,29 @@ async function serve (...args) {
   // LA BÓVEDA DEL ECOSISTEMA: este proceso es la CA de su perfil, exactamente como el
   // daemon `dotrino-vault` o como una pestaña de `vault.dotrino.com/vault`. De aquí
   // salen las invitaciones y aquí se firman los certificados.
-  const handle = await startDeviceVault(identity, {
-    proxyUrl: process.env.DOTRINO_PROXY || 'wss://proxy.dotrino.com'
+  //
+  // El cliente del transporte lo monta este proceso y no `startDeviceVault`, para llevar LA
+  // ESCALERA COMPLETA (CLAUDE.md, regla dura 2026-12-08): WebRTC encendido (en Node lo pone
+  // `@dotrino/webrtc`, en optionalDependencies), Bluetooth y red local; donde no hay con qué
+  // (BlueZ solo en Linux), el pilar sigue sin ellos. Y con la puerta del canal directo
+  // cerrada: este proceso guarda la bóveda, así que solo le negocia un canal directo un
+  // aparato del acta con el permiso `passwords` (los mismos que pueden pedir). Negociar
+  // arranca DTLS/ICE/SCTP, código que parsea red no confiable, y eso no lo dispara
+  // cualquiera que conozca el token. Sin transporte del perfil: esta bóveda no abre el cajón
+  // `transport` (TURN y buzón); lo grande no viaja por aquí.
+  let known = []
+  const { WebSocketProxyClient } = await import('@dotrino/proxy-client')
+  const client = new WebSocketProxyClient({
+    url: process.env.DOTRINO_PROXY || 'wss://proxy.dotrino.com',
+    autoReconnect: true, maxReconnectAttempts: 100000, reconnectDelay: 4000,
+    acceptDirectFrom: (token) => {
+      const pub = client.pubkeyOfToken(token)
+      return !!pub && known.some(d => samePubkey(d.pub, pub))
+    },
+    bluetooth: true, lan: true
   })
+  await client.connect()
+  const handle = await startDeviceVault(identity, { client })
 
   // El sellado del gestor sobre el MISMO cliente: el protocolo de la CA viaja en claro
   // a propósito (un enrolamiento es público hasta que hay cert) y lo que se sella es lo
@@ -467,7 +487,7 @@ async function serve (...args) {
     }
   })
 
-  let known = await listDevices()
+  known = await listDevices()
   const refresh = async () => { known = await listDevices() }
 
   const responder = new SealedResponder({
