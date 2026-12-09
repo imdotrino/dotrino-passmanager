@@ -920,9 +920,17 @@ async function connect () {
   // Identificarse con la llave del PERFIL: la identidad de red y la de firma son la
   // misma, que es lo que hace que la bóveda reconozca al aparato que ya conoce.
   const publickey = await identity.publickey()
-  const data = { op: 'identify', publickey, token: client.token, ts: Date.now() }
-  const { signature } = await identity.sign(data)
-  await client.identify({ data, signature })
+  const identifyNow = (c) => c.identifyAs({ publickey, sign: (d) => identity.sign(d) })
+  await identifyNow(client)
+  // CADA RECONEXIÓN ES UN TOKEN NUEVO, y el proxio no sabe de quién es hasta que se vuelve a
+  // identificar. Sin esto, tras un reinicio del proxio los pedidos salían sin remitente: la
+  // bóveda los descartaba (`anonymous`, no tiene a quién sellar la respuesta) y aquí se veía
+  // «tu bóveda no respondió» hasta reiniciar el navegador (2026-12-09, perfil Crifa).
+  const mine = client
+  client.on('token', () => {
+    if (client !== mine) return
+    identifyNow(mine).catch((e) => console.error('[vault] re-identify after reconnect failed:', e?.code || e?.message || e))
+  })
 
   transport = new ProxyTransport({
     client,
