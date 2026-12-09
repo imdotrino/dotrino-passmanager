@@ -20,7 +20,7 @@ settings:
     DEVELOPMENT_TEAM: P7G853375S
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: 0.1.0
-    CURRENT_PROJECT_VERSION: 4
+    CURRENT_PROJECT_VERSION: 5
 packages:
   DotrinoNative:
     path: ../native
@@ -80,10 +80,22 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Passmanager.app/Passmanager"
         BUNDLE_LOADER: "$(TEST_HOST)"
 
+  # The app driven by taps: the store policy (CONVENCIONES §16.6).
+  PassmanagerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PassmanagerUITests]
+    dependencies:
+      - target: Passmanager
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Passmanager
+
 schemes:
   Passmanager:
     build:
       targets:
         Passmanager: all
     test:
-      targets: [PassmanagerTests]
+      targets: [PassmanagerTests, PassmanagerUITests]
