@@ -8,6 +8,12 @@ la bóveda que **custodia** y el aparato que **pide**.
 La idea que lo ordena: **el aparato pide una credencial por dominio y recibe esa sola.**
 Nunca la bóveda entera. Un compromiso del navegador no es un compromiso total.
 
+Los paquetes `@dotrino/*` no están en npmjs: salen del registro de Dotrino. Díselo a npm una vez por máquina:
+
+```bash
+npm config set @dotrino:registry https://dotrino-deps.s3.amazonaws.com/npm/
+```
+
 ```bash
 npm install @dotrino/passmanager
 ```
