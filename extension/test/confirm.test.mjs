@@ -113,3 +113,19 @@ test('findLoginForms devuelve la casilla de confirmar con el formulario', () => 
   assert.equal(forms[0].username, user)
   assert.equal(forms[0].confirm, rep)
 })
+
+test('primer paso de un acceso (Google): sin contraseña, el campo que se declara usuario es un acceso', () => {
+  const google = { ...input({ name: 'identifier', id: 'identifierId', autocomplete: 'username webauthn' }), type: 'text', form: null }
+  const forms = findLoginForms({ querySelectorAll: () => [google] })
+  assert.equal(forms.length, 1)
+  assert.equal(forms[0].username, google)
+  assert.equal(forms[0].password, null)
+})
+
+test('un correo de boletín sin contraseña no es un acceso; dos candidatos tampoco', () => {
+  const boletin = { ...input({ name: 'newsletter' }), type: 'email', form: null }
+  assert.equal(findLoginForms({ querySelectorAll: () => [boletin] }).length, 0)
+  const a = { ...input({ name: 'login' }), type: 'text', form: null }
+  const b = { ...input({ name: 'username' }), type: 'text', form: null }
+  assert.equal(findLoginForms({ querySelectorAll: () => [a, b] }).length, 0)
+})

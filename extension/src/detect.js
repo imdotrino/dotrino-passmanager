@@ -319,7 +319,26 @@ export function findLoginForms (doc = document) {
     const confirm = confirmFor(password, sameScope)
     forms.push({ form: password.form || null, password, username, confirm })
   }
+
+  // EL PRIMER PASO DE UN ACCESO POR PASOS (Google, Microsoft): la pantalla pide solo el
+  // usuario y la contraseña llega en la siguiente. Sin esto ese campo no era un acceso, caía a
+  // campo libre, y un campo libre vacío no lleva marcador: en accounts.google.com no salía
+  // ninguno (dueño, 2026-12-15). Estrecho a propósito: sin ninguna contraseña a la vista y UN
+  // solo campo que se DECLARE usuario —`autocomplete="username"`, o login/user/identifier en
+  // su `name` o `id`—. Un correo de boletín (`type=email` y nada más) no es un acceso.
+  if (!passwords.length) {
+    const users = inputs.filter(el =>
+      ['text', 'email', 'tel', ''].includes(el.type) && !insideDataGrid(el) && declaresUser(el))
+    if (users.length === 1) forms.push({ form: users[0].form || null, password: null, username: users[0], confirm: null })
+  }
   return forms
+}
+
+/** ¿El campo se declara usuario de un acceso? Por lo que DECLARA, no por lo que enseña. */
+function declaresUser (el) {
+  const ac = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/)
+  if (ac.includes('username')) return true
+  return /login|user|identifier/i.test(`${el.name || ''} ${el.id || ''}`)
 }
 
 /**

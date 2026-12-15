@@ -801,12 +801,33 @@ addEventListener('keydown', (e) => {
 
 // Las SPA remontan el formulario después de cargar; sin esto el gestor funciona en la
 // primera visita y deja de funcionar al navegar dentro del sitio.
+//
+// NO BASTA CON MIRAR NODOS NUEVOS (dueño, 2026-12-15: «al refrescar sí funciona, pero google
+// navega sin refrescar»). Google pasa del correo a la contraseña sin recargar y la casilla del
+// paso siguiente suele estar ya en la página: aparece cambiando clases, estilo o `hidden`, y con
+// una animación. Así que se mira también eso, y al terminar cada transición o animación se
+// vuelve a pasar: el pase de los 300 ms puede caer a mitad, con la casilla en opacidad 0.
+// Cada cambio aplaza el pase, pero no más de un segundo: una página que cambia estilos en
+// cada fotograma (un carrusel, un reloj) lo aplazaría para siempre.
 let scanT = null
-const observer = new MutationObserver(() => {
+let pendingSince = 0
+const later = (ms = 300) => {
+  const now = Date.now()
+  if (!pendingSince) pendingSince = now
+  if (now - pendingSince > 1000 && scanT) return
   clearTimeout(scanT)
-  scanT = setTimeout(() => { scan().catch(() => {}) }, 300)
+  scanT = setTimeout(() => { scanT = null; pendingSince = 0; scan().catch(() => {}) }, ms)
+}
+const observer = new MutationObserver(() => later())
+observer.observe(document.documentElement, {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'disabled', 'readonly', 'type'],
 })
-observer.observe(document.documentElement, { childList: true, subtree: true })
+addEventListener('transitionend', () => later(50), { capture: true, passive: true })
+addEventListener('animationend', () => later(50), { capture: true, passive: true })
+addEventListener('popstate', () => later(), { passive: true })
 
 // Los botones van pegados a sus campos: si la página se mueve, ellos también.
 let raf = null

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Acceso por pasos que se revela (prueba)</title>
+<style>
+  /* Como Google: los dos pasos están en la página desde el principio; el segundo aparece
+     cambiando una clase, con una transición de opacidad. Nada se añade al DOM. */
+  .step { transition: opacity .4s ease; }
+  .step.off { opacity: 0; pointer-events: none; position: absolute; left: -9999px; }
+  input { width: 300px; height: 32px; font-size: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="s1" class="step">
+    <h1>Iniciar sesión</h1>
+    <input type="text" id="identifierId" name="identifier" autocomplete="username webauthn" aria-label="Correo electrónico o teléfono">
+    <button type="button" id="next1">Siguiente</button>
+  </section>
+  <section id="s2" class="step off">
+    <h1>Hola</h1>
+    <input type="password" name="Passwd" autocomplete="current-password" aria-label="Contraseña">
+    <button type="button" id="next2">Siguiente</button>
+  </section>
+</main>
+<script>
+  // El paso siguiente llega DESPUÉS de que el servidor contesta (aquí, 1,5 s): para entonces el
+  // pase que dispara el clic ya pasó.
+  document.getElementById('next1').onclick = () => {
+    setTimeout(() => {
+      history.pushState({}, '', '?step=pwd')
+      document.getElementById('s1').classList.add('off')
+      document.getElementById('s2').classList.remove('off')
+    }, 1500)
+  }
+</script>
+</body>
+</html>
