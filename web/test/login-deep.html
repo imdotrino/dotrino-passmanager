@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow"><title>Entrar · como Google y Apple (prueba)</title><link rel="stylesheet" href="bench.css">
+<style>.n { padding: 0 } #s1.off { display: none }</style></head>
+<body>
+<!--
+  Lo que tienen Google y Apple y rompía «enviar al rellenar» (2026-12-18):
+  - sin <form>, y el botón de seguir a 17 niveles de la casilla;
+  - un botón OCULTO pegado a la casilla (el captcha de audio de Google);
+  - dos botones visibles sin tipo: «Probar de otra forma» y «Continuar»;
+  - un segundo paso SIN recargar: «Continuar» esconde el usuario y el botón pasa a
+    «Iniciar sesión» (Apple), y la contraseña ya rellenada se tiene que enviar otra vez.
+-->
+<h1>Entrar</h1>
+<main>
+  <div>
+    <button type="button" id="other">Probar de otra forma</button>
+    <button type="button" id="go">Continuar</button>
+  </div>
+  <div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n"><div class="n">
+    <div id="s1"><label>Usuario <input name="user" type="text" autocomplete="username"></label></div>
+    <div><button type="button" style="display:none">Escuchar el captcha</button>
+      <label>Contraseña <input name="password" type="password" autocomplete="current-password"></label></div>
+  </div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>
+</main>
+<script>
+  const go = document.getElementById('go')
+  go.onclick = () => {
+    if (go.dataset.step === '2') { document.body.dataset.sent = '1'; return }
+    setTimeout(() => {
+      document.getElementById('s1').classList.add('off')
+      go.textContent = 'Iniciar sesión'
+      go.dataset.step = '2'
+      document.body.dataset.continued = '1'
+    }, 500)
+  }
+  document.getElementById('other').onclick = () => { document.body.dataset.other = '1' }
+</script>
+</body></html>

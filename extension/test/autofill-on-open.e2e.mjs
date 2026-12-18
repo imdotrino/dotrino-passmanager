@@ -155,6 +155,16 @@ try {
   await page.waitForURL(/inside\.html/, { timeout: 20000 }).catch(() => {})
   ok(page.url().includes('inside.html'), `otro formulario: también se envía (${page.url()})`)
 
+  // COMO GOOGLE Y APPLE (2026-12-18): sin <form>, botón lejos, uno oculto al lado, dos
+  // visibles, y un segundo paso sin recargar que hay que volver a enviar.
+  await page.goto(`${SITE}/login-deep.html`)
+  ok(await esperarRelleno('input[name=password]'), 'como Google: rellena')
+  await page.waitForFunction(() => document.body.dataset.continued === '1', null, { timeout: 12000 }).catch(() => {})
+  ok(await page.evaluate(() => document.body.dataset.continued === '1' && !document.body.dataset.other),
+    'como Google: pulsa «Continuar», no «Probar de otra forma»')
+  await page.waitForFunction(() => document.body.dataset.sent === '1', null, { timeout: 12000 }).catch(() => {})
+  ok(await page.evaluate(() => document.body.dataset.sent === '1'), 'como Apple: el segundo paso, sin recargar, también se envía')
+
   // Apagar el relleno apaga el envío.
   const a5 = (await pedir('autofill-set', { url: URL_LOGIN, on: false })).result
   ok(a5?.on === false && a5?.submit === false, 'apagar rellenar apaga enviar')

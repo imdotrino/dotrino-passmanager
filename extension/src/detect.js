@@ -638,17 +638,31 @@ const NOT_TYPED = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'chec
 
 /**
  * DÓNDE se envía un campo: su `<form>`, o, en las páginas que no usan `<form>`, el
- * antecesor más cercano que tenga un botón. Sin ninguno de los dos, `null`: no se adivina.
+ * antecesor más cercano que tenga un botón VISIBLE. Sin ninguno de los dos, `null`: no se
+ * adivina.
+ *
+ * Visible, y hasta 25 niveles (2026-12-18): en Google la contraseña está a 17 niveles del
+ * botón «Siguiente», y el primer antecesor con un botón solo guarda el del captcha de
+ * audio, oculto. Con «cualquier botón» y 6 niveles, Google no tenía ámbito y nunca salía
+ * la cuenta atrás.
  */
 export function submitScope (field) {
   if (!field) return null
   if (field.form) return field.form
   let n = field.parentElement
-  for (let i = 0; n && i < 6; i++, n = n.parentElement) {
-    if (n.querySelector('button, input[type=submit]')) return n
+  for (let i = 0; n && i < 25; i++, n = n.parentElement) {
+    if ([...n.querySelectorAll('button, input[type=submit]')].some(b => !b.disabled && onScreen(b))) return n
   }
   return null
 }
+
+/**
+ * LO QUE DICE un botón de entrar, en las lenguas de la extensión. Solo decide entre varios
+ * botones sin tipo declarado («Probar de otra forma» y «Siguiente» en Google); con uno solo
+ * no hace falta leer nada.
+ */
+const SIGN_IN_WORDS = /^(next|siguiente|continue|continuar|sign in|log in|login|iniciar sesi[oó]n|entrar|acceder|ingresar|submit|enviar)$/i
+const buttonText = (b) => String(b.innerText || b.value || b.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ')
 
 /** Las casillas visibles y editables del ámbito. */
 export function scopeInputs (scope) {
@@ -685,7 +699,9 @@ export function submitButton (scope) {
     return null
   }
   const botones = [...scope.querySelectorAll('button')].filter(usable)
-  return botones.length === 1 ? botones[0] : null
+  if (botones.length === 1) return botones[0]
+  const deEntrar = botones.filter(b => SIGN_IN_WORDS.test(buttonText(b)))
+  return deEntrar.length === 1 ? deEntrar[0] : null
 }
 
 /** Envía como lo haría una persona: pulsando el botón. Un `<form>` sin botón, por `requestSubmit`. */

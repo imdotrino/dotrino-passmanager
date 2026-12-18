@@ -159,6 +159,9 @@ async function scan () {
     ui.reposition()
   }
   autoFill().catch(() => {})
+  // Un acceso que pasa de paso sin recargar (Apple: «Continuar» enseña la contraseña que
+  // ya se rellenó) trae un formulario distinto: se vuelve a enviar, una vez por firma.
+  if (submitArmed) autoSubmit().catch(() => {})
   return shown
 }
 
@@ -183,15 +186,18 @@ async function autoFill () {
   const conClave = lastForms.find(x => x.password && !x.password.value)
   const soloUsuario = !conClave && lastForms.find(x => !x.password && x.username && !x.username.value)
   if (!conClave && !soloUsuario) return
-  const paso = `${location.href}|${conClave ? 'secret' : 'username'}`
-  if (autoFilled.has(paso)) return
-  autoFilled.add(paso)
   const { detect } = await mods
   const username = conClave ? String(detect.readUsername(conClave) || '').trim() : ''
+  // El usuario entra en la clave: en Google la casilla de la contraseña ya existe (oculta)
+  // en el primer paso, y la dirección cambia después del repintado. Sin el usuario, la
+  // pregunta del primer paso (sin nombre, no rellena) gastaba la del segundo.
+  const paso = `${location.href}|${conClave ? 'secret' : 'username'}|${username}`
+  if (autoFilled.has(paso)) return
+  autoFilled.add(paso)
   const r = await ask('autofill', username ? { username } : {})
   if (r?.error || !r?.result?.secret) return
   const relleno = await fillLogin(r.result)
-  if (relleno && r.result.submit) await autoSubmit()
+  if (relleno && r.result.submit) { submitArmed = true; await autoSubmit() }
   scan().catch(() => {})
 }
 
@@ -206,6 +212,9 @@ async function autoFill () {
  * no está o alguien vació una casilla, no envía.
  */
 const AUTOSUBMIT_DELAY_S = 5
+// Rellenado solo con «enviar» encendido: desde aquí cada paso nuevo se envía (una vez).
+let submitArmed = false
+let lastSubmitSig = ''
 
 async function autoSubmit () {
   const { detect, ui } = await mods
@@ -214,7 +223,13 @@ async function autoSubmit () {
   const f = detect.findLoginForms(document).find(x => x.password) || null
   const scope = detect.submitScope(f?.password || f?.username)
   if (!scope || !detect.scopeFilled(scope)) return
+  // Sin un botón que pulsar (ni un <form> que enviar), una cuenta atrás no lleva a nada.
+  if (!detect.submitButton(scope) && scope.tagName !== 'FORM') return
   const sig = `${location.pathname}|${detect.scopeSignature(scope)}`
+  // Cada pase de `scan` llama aquí si ya se rellenó solo: la misma firma no se vuelve a
+  // pedir al service worker.
+  if (sig === lastSubmitSig) return
+  lastSubmitSig = sig
   // Se reclama ANTES de contar: cancelar también cuenta como «este formulario ya se vio».
   const r = await ask('autosubmit-claim', { sig })
   if (r?.error || r?.result !== true) return
