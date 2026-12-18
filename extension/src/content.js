@@ -168,17 +168,27 @@ async function scan () {
  * vez por dirección y paso, y solo con la casilla vacía: lo que el usuario borró no se
  * repone. El paso cuenta porque un acceso en dos pasos (primero el usuario, luego la
  * contraseña) suele cambiar el formulario sin cambiar la dirección.
+ *
+ * También dentro de un MARCO (2026-12-18): el acceso de Apple vive en un iframe de
+ * idmsa.apple.com y nunca se rellenaba solo. Qué entrada sale lo decide el service worker
+ * con la dirección del propio marco, la que da Chrome: el marco recibe lo de su sitio, no
+ * lo de la página que lo contiene.
+ *
+ * Se manda el USUARIO que la página ya enseña (el campo de usuario, o el que viaja junto a
+ * la contraseña en el segundo paso, como en Google): con varias entradas para el sitio,
+ * ese nombre dice de quién es la contraseña que se pide.
  */
 const autoFilled = new Set()
 async function autoFill () {
-  if (window !== window.top) return
   const conClave = lastForms.find(x => x.password && !x.password.value)
   const soloUsuario = !conClave && lastForms.find(x => !x.password && x.username && !x.username.value)
   if (!conClave && !soloUsuario) return
   const paso = `${location.href}|${conClave ? 'secret' : 'username'}`
   if (autoFilled.has(paso)) return
   autoFilled.add(paso)
-  const r = await ask('autofill')
+  const { detect } = await mods
+  const username = conClave ? String(detect.readUsername(conClave) || '').trim() : ''
+  const r = await ask('autofill', username ? { username } : {})
   if (r?.error || !r?.result?.secret) return
   const relleno = await fillLogin(r.result)
   if (relleno && r.result.submit) await autoSubmit()
@@ -192,10 +202,10 @@ async function autoFill () {
  * nuevo —el segundo paso— sí se envía.
  *
  * No envía al momento: enseña una cuenta atrás de AUTOSUBMIT_DELAY_S segundos con un botón
- * para cancelar (dueño, 2026-11-11). Al llegar a cero vuelve a mirar: si el formulario ya
+ * para cancelar (dueño, 2026-11-11; de 10 a 5 s el 2026-12-18). Al llegar a cero vuelve a mirar: si el formulario ya
  * no está o alguien vació una casilla, no envía.
  */
-const AUTOSUBMIT_DELAY_S = 10
+const AUTOSUBMIT_DELAY_S = 5
 
 async function autoSubmit () {
   const { detect, ui } = await mods

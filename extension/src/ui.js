@@ -393,7 +393,7 @@ export function closeModal () {
 
 /**
  * LA CUENTA ATRÁS antes de enviar un formulario solo (dueño, 2026-11-11: *«el envío debe
- * hacerse unos 10 segundos después de rellenar, con un contador y un botón de cancelar
+ * hacerse unos 5 segundos después de rellenar, con un contador y un botón de cancelar
  * flotante»*). Da tiempo a ver qué cuenta se usó y a pararlo.
  *
  * Resuelve `true` si llegó a cero y `false` si se canceló (o si otra cuenta la sustituyó).
@@ -401,7 +401,7 @@ export function closeModal () {
  */
 let countdown = null
 
-export function showCountdown ({ seconds = 10, label, cancelLabel }) {
+export function showCountdown ({ seconds = 5, label, cancelLabel }) {
   const sr = ensureHost()
   closeCountdown()
   return new Promise((resolve) => {

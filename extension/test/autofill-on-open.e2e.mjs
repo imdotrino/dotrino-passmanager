@@ -88,6 +88,33 @@ try {
   const [u3, s3] = await abrirLogin({ autorizar: true })
   ok(u3 === 'beto' && s3 === 'clave-local-2', 'con predeterminada: usa esa')
 
+  // EL USUARIO QUE LA PÁGINA YA ENSEÑA manda sobre la predeterminada (2026-12-18, el
+  // segundo paso de Google: la predeterminada es beto, pero la página pide la de ana).
+  await page.goto(`${SITE}/step2.html?user=ana@ejemplo.com`)
+  ok(await esperarRelleno('input[name=password]'), 'segundo paso: rellena')
+  ok(await page.evaluate(() => document.querySelector('input[name=password]').value) === 'clave-local-1',
+    'segundo paso: la clave del usuario que enseña la página, no la predeterminada')
+  await page.goto(`${SITE}/step2.html?user=nadie@ejemplo.com`)
+  await page.waitForTimeout(2500)
+  ok(await page.evaluate(() => document.querySelector('input[name=password]').value) === '',
+    'usuario sin entrada: no pone la clave de otra cuenta')
+
+  // DENTRO DE UN MARCO (el acceso de Apple es un iframe de idmsa.apple.com). El ajuste es
+  // el de la página principal; la entrada, la del sitio del marco.
+  await pedir('put', { entry: { type: 'login', title: 'Marco', sites: ['127.0.0.1'], username: 'carla', secret: 'clave-marco' } })
+  await page.goto(`${SITE}/framed.html`)
+  let marco = null
+  const finMarco = Date.now() + 12000
+  while (Date.now() < finMarco) {
+    const si = ext.locator('[data-testid=approval-yes]')
+    if (await si.isVisible().catch(() => false)) await si.click().catch(() => {})
+    marco = page.frames().find(f => f.url().includes('127.0.0.1'))
+    if (marco && await marco.evaluate(() => !!document.querySelector('input[name=password]')?.value).catch(() => false)) break
+    await page.waitForTimeout(250)
+  }
+  const enMarco = marco && await marco.evaluate(() => [document.querySelector('input[name=user]').value, document.querySelector('input[name=password]').value]).catch(() => null)
+  ok(enMarco?.[0] === 'carla' && enMarco?.[1] === 'clave-marco', `marco: rellena con la entrada del sitio del marco (${enMarco?.[0]})`)
+
   // ENVIAR AL RELLENAR.
   ok((await pedir('autofill-set', { url: URL_LOGIN, submit: true })).result?.submit === true, 'enviar se enciende')
   // Cancelar: la cuenta atrás sale, se pulsa Cancelar, y no se envía. En una página sin
@@ -103,7 +130,7 @@ try {
   // pulsa por coordenadas: píldora de 300 px centrada abajo, Cancelar a la derecha.
   const vp = page.viewportSize()
   await page.mouse.click(vp.width / 2 + 102, vp.height - 47)
-  await page.waitForTimeout(11000)
+  await page.waitForTimeout(6500)
   ok(!(await page.evaluate(() => document.body.dataset.sent)), 'cancelar: no envía')
 
   await page.goto(URL_LOGIN)
@@ -111,7 +138,7 @@ try {
   const tRelleno = Date.now()
   await page.waitForURL(/inside\.html/, { timeout: 20000 }).catch(() => {})
   const tarda = Date.now() - tRelleno
-  ok(page.url().includes('inside.html') && tarda > 9000, `enviar: rellena y entra a los 10 s (${Math.round(tarda / 1000)} s)`)
+  ok(page.url().includes('inside.html') && tarda > 4000, `enviar: rellena y entra a los 5 s (${Math.round(tarda / 1000)} s)`)
 
   // Un acceso que falla y vuelve con el mismo formulario: una sola vez, nada de bucle.
   await page.goto(`${SITE}/login-fail.html`)

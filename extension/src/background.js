@@ -1875,19 +1875,45 @@ async function setAutofill ({ url, on, submit } = {}) {
   return getAutofill({ url })
 }
 
-async function autofillFor (_p, sender) {
-  // La dirección sale de Chrome, no de lo que diga la página; y solo el marco principal:
-  // un iframe de terceros dentro del sitio no se lleva la credencial del sitio.
-  if (!sender?.tab || sender.frameId !== 0 || !sender.url) return null
+/**
+ * La dirección cuyo AJUSTE manda. El ajuste se enciende en el popup, que solo ve la
+ * página principal: en un marco (el acceso de Apple es un iframe de idmsa.apple.com) se
+ * mira el de la página que lo contiene. Las ENTRADAS, en cambio, salen siempre de la
+ * dirección del propio marco (`sender.url`, que da Chrome): un marco de terceros no se
+ * lleva la credencial del sitio que lo contiene, solo la suya.
+ */
+const settingUrlOf = (sender) => (sender.frameId === 0 ? sender.url : sender.tab?.url) || ''
+
+const sameUser = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+
+async function autofillFor ({ username } = {}, sender) {
+  if (!sender?.tab || !sender.url) return null
   const url = sender.url
-  const ajuste = await getAutofill({ url })
+  const ajuste = await getAutofill({ url: settingUrlOf(sender) })
   if (!ajuste.on) return null
   const metas = (await findFor(url)).filter(m => m.hasSecret || m.type === 'login')
   if (!metas.length) return null
+  const v = await connect()
+  // Si la página ya dice de quién es la contraseña (el usuario escrito, o el que viaja
+  // junto a la clave en el segundo paso), manda ese nombre, por encima de la
+  // predeterminada. Sin ninguna entrada de ese usuario no se rellena: la de otra cuenta
+  // sería la clave equivocada.
+  if (username) {
+    let elegida = metas.find(m => sameUser(m.hint, username))
+    if (!elegida) {
+      for (const m of metas) {
+        const pub = await getEntry(v, m.id, ['username'])
+        if (sameUser(pub?.username, username)) { elegida = m; break }
+      }
+    }
+    if (!elegida) return null
+    const e = await getEntry(v, elegida.id, ['username', 'secret'])
+    return { username: e?.username || '', secret: e?.secret || '', submit: ajuste.submit }
+  }
   const predet = await getDefault({ url })
   const elegida = metas.find(m => m.id === predet) || (metas.length === 1 ? metas[0] : null)
   if (!elegida) return null
-  const e = await getEntry(await connect(), elegida.id, ['username', 'secret'])
+  const e = await getEntry(v, elegida.id, ['username', 'secret'])
   return { username: e?.username || '', secret: e?.secret || '', submit: ajuste.submit }
 }
 
@@ -1906,8 +1932,8 @@ const AUTOSUBMIT_TTL_MS = 5 * 60 * 1000
 const autosubmitKey = (tabId) => `autosubmit/${tabId}`
 
 async function claimAutosubmit ({ sig } = {}, sender) {
-  if (!sender?.tab || sender.frameId !== 0 || !sender.url || !sig) return false
-  if (!(await getAutofill({ url: sender.url })).submit) return false
+  if (!sender?.tab || !sender.url || !sig) return false
+  if (!(await getAutofill({ url: settingUrlOf(sender) })).submit) return false
   const k = autosubmitKey(sender.tab.id)
   const ahora = Date.now()
   const vistos = ((await chrome.storage.session.get(k))[k] || {})
