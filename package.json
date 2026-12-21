@@ -56,7 +56,7 @@
   },
   "dependencies": {
     "@dotrino/identity": "0.137.0",
-    "@dotrino/proxy-client": "0.47.0",
+    "@dotrino/proxy-client": "0.82.4",
     "@dotrino/store": "0.14.2",
     "@dotrino/update": "0.12.1",
     "@dotrino/vault": "0.121.2"
