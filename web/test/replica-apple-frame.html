@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow"><title>Réplica: formulario de Apple (prueba)</title><link rel="stylesheet" href="bench.css">
+<style>
+  .off { display: none }
+  /* Como en el real: la contraseña está en la página desde el principio, plegada y fuera
+     del tabulador; «Continuar» la despliega. */
+  .password { max-height: 0; overflow: hidden; transition: max-height .3s }
+  .password.open { max-height: 80px }
+  .digits input { display: inline-block; width: 2em; text-align: center }
+</style></head>
+<body>
+<!--
+  El formulario de idmsa.apple.com, medido el 2026-12-18. Lo que el gestor ve:
+  - sin <form> (un div#sign_in_form), el usuario `account_name_text_field` (username webauthn)
+    y la contraseña `password_text_field` (current-password, tabindex -1, plegada);
+  - un botón `#sign-in` que dice «Continuar» y, ya con la contraseña a la vista, «Iniciar
+    sesión»; y al lado «Iniciar sesión con el iPhone»;
+  - después: elegir teléfono, y seis casillas `tel` de una cifra, sin maxlength, con
+    aria-label «Verification Code Digit N».
+-->
+<div id="sign_in_form">
+  <div class="signin-content">
+    <div class="account-name"><div><div class="form-cell-wrapper">
+      <input type="text" id="account_name_text_field" autocomplete="username webauthn" aria-label="Correo o número de teléfono">
+    </div></div></div>
+    <div class="password" id="pw"><div><div class="form-cell-wrapper">
+      <input type="password" id="password_text_field" autocomplete="current-password" tabindex="-1" aria-label="Contraseña">
+    </div></div></div>
+  </div>
+  <div class="buttons">
+    <div><button type="button" id="sign-in">Continuar</button></div>
+    <div><button type="button" id="swp">Iniciar sesión con el iPhone</button></div>
+  </div>
+</div>
+<div id="phones" class="off">
+  <h1>Elige un número para recibir el código de verificación.</h1>
+  <button type="button" id="phone35">•••••••35</button>
+  <button type="button" id="phone81">•••••••81</button>
+</div>
+<div id="code" class="off digits">
+  <h1>Introduce el código de verificación</h1>
+  <input type="tel" aria-label="Enter Verification Code Verification Code Digit 1">
+  <input type="tel" aria-label="Verification Code Digit 2">
+  <input type="tel" aria-label="Verification Code Digit 3">
+  <input type="tel" aria-label="Verification Code Digit 4">
+  <input type="tel" aria-label="Verification Code Digit 5">
+  <input type="tel" aria-label="Verification Code Digit 6">
+</div>
+<script>
+  const btn = document.getElementById('sign-in')
+  const user = document.getElementById('account_name_text_field')
+  const pw = document.getElementById('password_text_field')
+  let paso = 1
+  document.getElementById('swp').onclick = () => { document.body.dataset.swp = '1' }
+  btn.onclick = () => {
+    if (paso === 1) {
+      if (!user.value) return
+      btn.textContent = 'Verificando…'
+      setTimeout(() => {
+        document.getElementById('pw').classList.add('open')
+        pw.tabIndex = 0
+        // Ya validado el usuario, el real lo deja de solo lectura: el paso cambia de firma.
+        user.readOnly = true
+        btn.textContent = 'Iniciar sesión'
+        paso = 2
+        document.body.dataset.step = '2'
+      }, 500)
+    } else if (paso === 2) {
+      if (!pw.value) return
+      btn.textContent = 'Verificando…'
+      setTimeout(() => {
+        document.getElementById('sign_in_form').classList.add('off')
+        document.getElementById('phones').classList.remove('off')
+        paso = 3
+        document.body.dataset.step = '3'
+      }, 500)
+    }
+  }
+  for (const b of document.querySelectorAll('#phones button')) {
+    b.onclick = () => {
+      document.getElementById('phones').classList.add('off')
+      document.getElementById('code').classList.remove('off')
+      document.body.dataset.step = '4'
+    }
+  }
+</script>
+</body></html>

@@ -101,6 +101,9 @@ async function scan () {
   // Lo que se acaba de ver ya está visto: el vigilante de rellenos solo salta si cambia.
   huella = huellaDeCampos()
   try { pasoAvanzado(antes, detect) } catch (_) { /* no impide marcar los campos */ }
+  // Antes de mirar si hay algo que marcar: la casilla del código no es un acceso y no se marca.
+  // Si la pestaña acaba de entrar sola lo sabe el service worker, no esta página.
+  codeCheck(detect).catch(() => {})
 
   const markable = []
   for (const f of lastForms) {
@@ -197,7 +200,7 @@ async function autoFill () {
   const r = await ask('autofill', username ? { username } : {})
   if (r?.error || !r?.result?.secret) return
   const relleno = await fillLogin(r.result)
-  if (relleno && r.result.submit) { submitArmed = true; await autoSubmit() }
+  if (relleno && r.result.submit) { submitArmed = true; filledUser = r.result.username || username || ''; await autoSubmit() }
   scan().catch(() => {})
 }
 
@@ -215,6 +218,21 @@ const AUTOSUBMIT_DELAY_S = 5
 // Rellenado solo con «enviar» encendido: desde aquí cada paso nuevo se envía (una vez).
 let submitArmed = false
 let lastSubmitSig = ''
+let filledUser = ''
+
+/**
+ * ¿PIDE UN CÓDIGO? Si aparece la casilla de un código de verificación vacía, se le dice al
+ * service worker, que avisa a los aparatos de la cuenta por el messenger solo si esta
+ * pestaña acaba de entrar sola (dueño, 2026-12-18): nadie está mirando la página, y sin el
+ * código el acceso se queda ahí. Una pregunta por página; el service worker además frena a
+ * un aviso cada 5 minutos por sitio.
+ */
+let codeNoticed = false
+async function codeCheck (detect) {
+  if (codeNoticed || !detect.findCodeField(document)) return
+  codeNoticed = true
+  await ask('code-needed', filledUser ? { username: filledUser } : {})
+}
 
 async function autoSubmit () {
   const { detect, ui } = await mods

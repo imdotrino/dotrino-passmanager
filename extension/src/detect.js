@@ -664,6 +664,28 @@ export function submitScope (field) {
 const SIGN_IN_WORDS = /^(next|siguiente|continue|continuar|sign in|log in|login|iniciar sesi[oó]n|entrar|acceder|ingresar|submit|enviar)$/i
 const buttonText = (b) => String(b.innerText || b.value || b.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ')
 
+/**
+ * LA CASILLA DE UN CÓDIGO DE VERIFICACIÓN, vacía y a la vista, o `null`.
+ *
+ * Lo que la delata, en este orden: `autocomplete="one-time-code"` (lo declarado manda), y si
+ * no, lo que dicen su nombre, id, etiqueta o texto de ayuda (otp, 2fa, verification, security
+ * code, código, pin…). Las casillas de una cifra (`maxlength=1`, como las seis de Apple)
+ * cuentan si son al menos cuatro seguidas. Solo se mira después de entrar sin pulsar
+ * (`content.js`), así que «código» no confunde con un código postal de un formulario de datos.
+ */
+const CODE_HINT = /(one.?time|otp|totp|2fa|mfa|two.?factor|verif|security.?code|sms|passcode|c[oó]digo|pin\b|\bcode\b)/i
+export function findCodeField (root) {
+  const ins = collectInputs(root).filter(el => ['text', 'tel', 'number', ''].includes(el.type) && isVisible(el))
+  const vacias = ins.filter(el => !String(el.value || '').trim())
+  const declarada = vacias.find(el => /one-time-code/i.test(el.autocomplete || ''))
+  if (declarada) return declarada
+  const dice = (el) => [el.name, el.id, el.getAttribute('aria-label'), el.placeholder, labelTextOf(el)].filter(Boolean).join(' ')
+  const porTexto = vacias.find(el => el.maxLength !== 1 && CODE_HINT.test(dice(el)))
+  if (porTexto) return porTexto
+  const cifras = vacias.filter(el => el.maxLength === 1)
+  return cifras.length >= 4 ? cifras[0] : null
+}
+
 /** Las casillas visibles y editables del ámbito. */
 export function scopeInputs (scope) {
   if (!scope) return []

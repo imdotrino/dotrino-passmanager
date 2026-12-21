@@ -143,6 +143,16 @@ await cp(join(here, '../../dotrino-vault/lib/src/invite.js'), join(vendor, 'vaul
 await cp(join(here, '../../dotrino-vault/lib/src/b64.js'), join(vendor, 'vault/b64.js'))
 console.log('vendor: dotrino-vault/lib/src/{invite,b64}.js → extension/src/vendor/vault/')
 
+// LOS MENSAJES AL MESSENGER de los aparatos de la cuenta (`own.js` de remote-agent): el
+// mismo protocolo que usa el agente de la terminal. La extensión es un aparato del acta y
+// avisa ella cuando un sitio pide un código de verificación (dueño, 2026-12-18: «cada
+// dispositivo es autónomo y puede enviar mensajes al messenger»). Se copia, no se reescribe.
+await mkdir(join(vendor, 'remote-agent'), { recursive: true })
+const ownPath = join(vendor, 'remote-agent/own.js')
+await writeFile(ownPath, (await readFile(join(here, '../../dotrino-remote-agent/src/own.js'), 'utf8'))
+  .replace("from '@dotrino/identity/acta'", "from '../identity/acta.js'"))
+console.log('vendor: dotrino-remote-agent/src/own.js → extension/src/vendor/remote-agent/own.js')
+
 // LA BARRA SUPERIOR del ecosistema (CONVENCIONES §5). Viaja con la extensión, como todo
 // lo demás: MV3 solo importa de su propia carpeta.
 //

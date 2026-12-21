@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow"><title>Réplica: acceso de Google (prueba)</title><link rel="stylesheet" href="bench.css">
+<style>
+  .step.off { display: none }
+  .deep > div { padding: 0 }
+  #actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 16px }
+</style></head>
+<body>
+<!--
+  RÉPLICA del acceso de Google, medida en el sitio real el 2026-12-18 (para no repetir
+  accesos de verdad, que pueden bloquear la cuenta). Lo que se copia es lo que el gestor ve:
+  - sin <form>; una sola página que cambia de paso con pushState;
+  - paso 1: `identifier` (autocomplete "username webauthn") y un `hiddenPassword` oculto;
+  - paso 2: `Passwd` (current-password) a 17 niveles del botón, el usuario en un
+    `input type=email name=identifier` oculto, un botón de captcha oculto al lado, y dos
+    botones visibles: «Probar de otra forma» y «Siguiente»;
+  - paso 3: el código («Introduce el código de seguridad», `input type=tel name=totpPin`).
+-->
+<main>
+  <section id="s1" class="step">
+    <h1>Iniciar sesión</h1>
+    <input type="text" id="identifierId" name="identifier" autocomplete="username webauthn" aria-label="Correo electrónico o teléfono">
+    <input type="password" name="hiddenPassword" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0">
+  </section>
+  <section id="s2" class="step off">
+    <h1>Te damos la bienvenida</h1>
+    <input type="email" name="identifier" id="who" style="display:none">
+    <div class="deep"><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div>
+      <button type="button" style="display:none" aria-label="Escuchar y escribir los números">🔊</button>
+      <input type="password" name="Passwd" autocomplete="current-password webauthn" aria-label="Introduce tu contraseña">
+    </div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>
+  </section>
+  <section id="s3" class="step off">
+    <h1>Obtén un código para iniciar sesión</h1>
+    <input type="tel" name="totpPin" id="totpPin" autocomplete="off" aria-label="Introduce el código de seguridad">
+  </section>
+  <div id="actions">
+    <button type="button" id="other">Probar de otra forma</button>
+    <button type="button" id="next">Siguiente</button>
+  </div>
+</main>
+<script>
+  // Los pasos llegan tras «contestar el servidor» (1 s), como en el real.
+  let paso = 1
+  const show = (n) => {
+    for (const s of [1, 2, 3]) document.getElementById('s' + s).classList.toggle('off', s !== n)
+    paso = n
+    document.body.dataset.step = String(n)
+  }
+  document.getElementById('other').onclick = () => { document.body.dataset.other = '1' }
+  document.getElementById('next').onclick = () => {
+    if (paso === 1) {
+      const u = document.getElementById('identifierId').value
+      if (!u) return
+      setTimeout(() => {
+        document.getElementById('who').value = u
+        history.pushState({}, '', '?step=pwd')
+        show(2)
+      }, 1000)
+    } else if (paso === 2) {
+      if (!document.querySelector('input[name=Passwd]').value) return
+      setTimeout(() => { history.pushState({}, '', '?step=code'); show(3) }, 1000)
+    } else {
+      document.body.dataset.sent = '1'
+    }
+  }
+</script>
+</body></html>

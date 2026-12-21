@@ -34,6 +34,7 @@ import { ApprovalGate } from './vendor/passmanager/vault/approval.js'
 import { SealedResponder } from './vendor/passmanager/vault/sealed-responder.js'
 import { replyError } from './vendor/passmanager/transport/protocol.js'
 import { ProxyTransport } from './vendor/passmanager/transport/proxy.js'
+import { ownMessages } from './vendor/remote-agent/own.js'
 import { identitySealing } from './vendor/passmanager/transport/sealed.js'
 import { SessionCache } from './vendor/passmanager/session-cache.js'
 import { VaultError, CODES } from './vendor/passmanager/vault/errors.js'
@@ -597,6 +598,7 @@ function dropOpen () {
   vaultOf = null
   try { client?.close?.() } catch (_) {}
   client = null
+  dropOwn()
 }
 
 // --- LAS CUENTAS EN LAS QUE SE ENTRÓ CON CONTRASEÑA, recordadas ----------------------
@@ -1908,13 +1910,30 @@ async function autofillFor ({ username } = {}, sender) {
     }
     if (!elegida) return null
     const e = await getEntry(v, elegida.id, ['username', 'secret'])
+    if (ajuste.submit) await armTab(sender.tab.id, e?.username)
     return { username: e?.username || '', secret: e?.secret || '', submit: ajuste.submit }
   }
   const predet = await getDefault({ url })
   const elegida = metas.find(m => m.id === predet) || (metas.length === 1 ? metas[0] : null)
   if (!elegida) return null
   const e = await getEntry(v, elegida.id, ['username', 'secret'])
+  if (ajuste.submit) await armTab(sender.tab.id, e?.username)
   return { username: e?.username || '', secret: e?.secret || '', submit: ajuste.submit }
+}
+
+/**
+ * ESTA PESTAÑA ACABA DE ENTRAR SOLA: lo que permite avisar del código de verificación del
+ * paso siguiente, aunque llegue en otra página (Google cambia de página entre la contraseña
+ * y el código). Dura 5 minutos y se apunta con el usuario que se rellenó.
+ */
+const ARMED_TTL_MS = 5 * 60 * 1000
+const armedKey = (tabId) => `armed/${tabId}`
+async function armTab (tabId, username) {
+  await chrome.storage.session.set({ [armedKey(tabId)]: { at: Date.now(), username: String(username || '') } })
+}
+async function armedTab (tabId) {
+  const a = (await chrome.storage.session.get(armedKey(tabId)))[armedKey(tabId)]
+  return a && Date.now() - a.at < ARMED_TTL_MS ? a : null
 }
 
 /**
@@ -1946,6 +1965,99 @@ async function claimAutosubmit ({ sig } = {}, sender) {
 }
 
 chrome.tabs.onRemoved.addListener(id => { chrome.storage.session.remove(autosubmitKey(id)).catch(() => {}) })
+
+/**
+ * AVISAR AL MESSENGER cuando, tras entrar sin pulsar, el sitio pide un código de
+ * verificación (dueño, 2026-12-18: «si pide un código de verificación manda un
+ * messenger», y «cada dispositivo es autónomo y puede enviar mensajes al messenger»).
+ *
+ * La extensión es un aparato del acta, como el agente de la terminal, y habla el mismo
+ * protocolo: `own.js` de remote-agent, copiado tal cual (`build.mjs`). El mensaje va
+ * sellado a los demás aparatos de la cuenta por la conexión que ya tiene con el proxio, y
+ * en el messenger sale en el hilo de este aparato.
+ *
+ * Solo con ENVIAR AL RELLENAR encendido: es el caso en que nadie está mirando la página.
+ * Una vez por sitio y pestaña cada 5 minutos, que un código que tarda no repita el aviso.
+ * Un perfil propio (sin cuenta) no tiene a quién escribir: se dice, no se inventa.
+ */
+let own = null
+let ownClient = null
+let ownActa = null
+
+/**
+ * Una conexión APARTE, la del messenger (`app: 'messenger'`), con su sello: el messenger solo
+ * abre sobres marcados `messenger`, y los de la bóveda van marcados `passmanager`. Es lo
+ * mismo que hace el agente de la terminal. El proxio entrega a cada conexión lo de su app,
+ * así que los acuses del messenger llegan aquí y lo de la bóveda sigue por la otra.
+ */
+async function ownSender () {
+  const prof = await activeProfile()
+  if (prof.kind !== 'linked') throw new VaultError('no-account', 'this profile has no account to write to')
+  if (own && ownClient) return own
+  const v = await identity.vaultStatus()
+  if (!v?.paired) throw new VaultError(CODES.NO_LINK, 'this profile is not linked to any vault')
+  const myPub = await identity.publickey()
+  const c = new WebSocketProxyClient({
+    url: v.proxy || PROXY_URL,
+    app: 'messenger',
+    acceptDirectFrom: () => false,
+    requireSealed: true,
+    sealing: identitySealing(identity, { app: 'messenger' }),
+  })
+  await c.connect()
+  await c.identifyAs({ publickey: myPub, sign: (d) => identity.sign(d) })
+  const refresh = async () => {
+    ownActa = (await (await identityCore()).handlers.profileActa({}))?.acta || null
+    return !!ownActa
+  }
+  await refresh()
+  const o = ownMessages({ client: c, myPub, acta: () => ownActa, catchUp: refresh, warn: (m) => console.warn('[own]', m) })
+  // Los acuses del messenger: sin ellos `own.js` reenvía al aparato conectado.
+  c.on('message', (from, payload, meta) => { o.handle(from, payload, meta).catch(() => {}) })
+  own = o
+  ownClient = c
+  return own
+}
+
+function dropOwn () {
+  try { own?.close?.() } catch (_) {}
+  try { ownClient?.close?.() } catch (_) {}
+  own = null
+  ownClient = null
+  ownActa = null
+}
+
+const CODE_NOTICE_TTL_MS = 5 * 60 * 1000
+const codeNoticeKey = (tabId) => `code-notice/${tabId}`
+
+async function codeNeeded ({ username } = {}, sender) {
+  if (!sender?.tab || !sender.url) return { sent: false, why: 'no-tab' }
+  const url = settingUrlOf(sender)
+  if (!(await getAutofill({ url })).submit) return { sent: false, why: 'off' }
+  const armed = await armedTab(sender.tab.id)
+  if (!armed) return { sent: false, why: 'not-armed' }
+  const host = hostOf(url)
+  const k = codeNoticeKey(sender.tab.id)
+  const vistos = (await chrome.storage.session.get(k))[k] || {}
+  if (vistos[host] && Date.now() - vistos[host] < CODE_NOTICE_TTL_MS) return { sent: false, why: 'already' }
+  vistos[host] = Date.now()
+  await chrome.storage.session.set({ [k]: vistos })
+  const who = String(username || armed.username || '').trim().slice(0, 120)
+  const text = who
+    ? `🔐 ${host} pide un código de verificación para ${who}.\n🔐 ${host} asks for a verification code for ${who}.`
+    : `🔐 ${host} pide un código de verificación.\n🔐 ${host} asks for a verification code.`
+  try {
+    const r = await (await ownSender()).send({ text, ctx: { title: 'Dotrino Contraseñas' } })
+    console.info('[code-needed] sent to', r.sentTo.length, 'device(s)')
+    return { sent: true, to: r.sentTo.length }
+  } catch (err) {
+    // Que no falle en silencio: la página no enseña nada, así que se dice aquí.
+    console.warn('[code-needed] not sent:', err?.code || '', err?.message || err)
+    throw err
+  }
+}
+
+chrome.tabs.onRemoved.addListener(id => { chrome.storage.session.remove([codeNoticeKey(id), armedKey(id)]).catch(() => {}) })
 
 /**
  * BUSCAR una entrada por texto, en toda la bóveda y no solo en este sitio.
@@ -2340,6 +2452,7 @@ const OPS = {
   'default-get': p => getDefault(p),
   'default-set': p => setDefault(p),
   'autofill-get': p => getAutofill(p),
+  'code-needed': (p, sender) => codeNeeded(p, sender),
   'autofill-set': p => setAutofill(p),
   autofill: (p, sender) => autofillFor(p, sender),
   'autosubmit-claim': (p, sender) => claimAutosubmit(p, sender),
@@ -2452,7 +2565,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // sí tocan la bóveda: `save-pending`, que escribe, y `pending-detail`, que la lee
   // para decir qué cambia. Los dos se piden desde el iframe del aviso, que es de la
   // extensión.
-  if (!deLaExtension && !['find', 'get', 'autofill', 'autosubmit-claim', 'status', 'webauthn-has', 'webauthn-create', 'webauthn-get', 'capture', 'pending-save', 'offers', 'open-convert'].includes(msg.op)) {
+  //
+  // `code-needed` también puede pedirlo la página: no toca la bóveda, manda un texto fijo
+  // (sitio y usuario) a los aparatos de la cuenta, solo donde el usuario encendió «entrar
+  // sin pulsar», y como mucho una vez cada 5 minutos por sitio y pestaña.
+  if (!deLaExtension && !['find', 'get', 'autofill', 'autosubmit-claim', 'code-needed', 'status', 'webauthn-has', 'webauthn-create', 'webauthn-get', 'capture', 'pending-save', 'offers', 'open-convert'].includes(msg.op)) {
     sendResponse({ error: { code: CODES.DENIED } })
     return false
   }
