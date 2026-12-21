@@ -109,6 +109,19 @@ npm run test:bench              # lo recorre entero, en un Chrome de verdad
 npm run test:save-prompt        # el aviso de guardar, de punta a punta
 ```
 
+**Google y Apple, sin tocarlos.** `replica-google.html` y `replica-apple.html` copian lo que
+el gestor ve de sus accesos (medido el 2026-12-18): sin `<form>`, el botón lejos de la
+contraseña, el formulario de Apple en un marco de otro sitio y sus seis casillas del código.
+Repetir accesos de verdad puede bloquear la cuenta; las pruebas van contra las réplicas:
+
+```bash
+node extension/test/replicas.e2e.mjs   # rellenar, cuenta atrás de 5 s, enviar, aviso del código
+```
+
+**Rellenar al abrir y entrar sin pulsar** se encienden por sitio. Con los dos, la extensión
+rellena, cuenta 5 segundos (se puede cancelar) y envía. Si después el sitio pide un código de
+verificación, la extensión lo avisa por el messenger a los demás aparatos de la cuenta.
+
 ## Desarrollo
 
 ```bash
