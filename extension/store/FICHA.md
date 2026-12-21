@@ -65,7 +65,7 @@ QUÉ HACE
 
 · Guarda contraseñas, códigos de dos pasos y passkeys.
 · Guarda también otros datos que rellenas a menudo —correo, teléfono, dirección, número de socio—, atados a un sitio o válidos en cualquiera.
-· No rellena nada por su cuenta: marca los campos donde puede ayudarte y espera a que tú elijas.
+· Por defecto no rellena nada por su cuenta: marca los campos donde puede ayudarte y espera a que tú elijas. Si lo enciendes para un sitio, rellena al abrirlo y puede entrar sola tras una cuenta atrás de 5 segundos que puedes cancelar.
 · Genera contraseñas.
 
 EMPIEZA SOLA
@@ -92,7 +92,7 @@ WHAT IT DOES
 
 · Stores passwords, two-step codes and passkeys.
 · Also stores other things you fill in often —email, phone, address, membership number—, tied to one site or valid on any.
-· Fills nothing on its own: it marks the fields where it can help and waits for you to choose.
+· By default it fills nothing on its own: it marks the fields where it can help and waits for you to choose. If you turn it on for a site, it fills it when you open it and can sign in after a 5-second countdown you can cancel.
 · Generates passwords.
 
 STARTS ON ITS OWN
