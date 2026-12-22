@@ -24,6 +24,7 @@ import android.widget.ListView
 import android.widget.TextView
 import com.dotrino.passmanager.core.PmError
 import com.dotrino.passmanager.core.PmVault
+import com.dotrino.passmanager.core.Sites
 import com.dotrino.passmanager.core.View as EntryView
 import com.dotrino.sdk.ui.DotrinoLocale
 import com.dotrino.sdk.ui.DotrinoTopbar
@@ -57,6 +58,9 @@ class MainActivity : Activity() {
     private val pendingDelete = HashSet<String>()
     private var loaded = false
     private var query = ""
+    /** The site the list is narrowed to; null = all, [Sites.ANYWHERE] = the ones without a site. */
+    private var only: String? = null
+    private var siteButton: TextView? = null
     private var content: FrameLayout? = null
     private var status: TextView? = null
     private var busy = 0
@@ -70,11 +74,12 @@ class MainActivity : Activity() {
         // Nothing of this app shows up in a screenshot nor in the recent-apps preview.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         query = savedInstanceState?.getString("query") ?: ""
+        only = savedInstanceState?.getString("only")
         setContentView(shell())
         boot()
     }
 
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putString("query", query) }
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putString("query", query); out.putString("only", only) }
     // Coming back READS AGAIN: a passkey saved from the system sheet, or a deletion approved on
     // another device, happened while this screen was behind, and the old list would hide it.
     // And the passkey screen may have started the connection over: then this one boots again.
@@ -157,9 +162,29 @@ class MainActivity : Activity() {
                 })
             }
             addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(px(12), px(10), px(12), px(4)) })
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                siteButton = tool(siteText(), "site-filter") { pickSite() }.apply { isEnabled = loaded }
+                addView(siteButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(tool(t("gen.title"), "open-generated") { GeneratedSheet(this@MainActivity).open() })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(px(12), 0, px(12), 0) })
         }
         content = FrameLayout(this@MainActivity)
         addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    private fun tool(text: String, tag: String, onClick: () -> Unit) = label(text, 14f, col(R.color.m_accent), bold = true).apply {
+        this.tag = tag; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
+        setPadding(px(6), px(8), px(6), px(8)); setOnClickListener { onClick() }
+    }
+
+    /** One site at a time, like the extension's manager: what is FILED there, with how many. */
+    private fun siteText() = t("sites.where", "site" to when (only) { null -> t("sites.all"); Sites.ANYWHERE -> t("gen.noSite"); else -> only!! })
+
+    private fun pickSite() {
+        val options = listOf("" to t("sites.all") + " · " + views.size) +
+            Sites.count(views).map { (site, n) -> (site ?: Sites.ANYWHERE) to (site ?: t("detail.noSites")) + " · " + n }
+        pickSheet(t("sites.title"), options, only ?: "", "site") { only = it.ifEmpty { null }; siteButton?.text = siteText(); renderList() }
     }
 
     private fun renderStatus() {
@@ -184,6 +209,9 @@ class MainActivity : Activity() {
                 views = withContext(Dispatchers.IO) { v.list() }.sortedBy { titleOf(it).lowercase() }
                 pendingDelete.retainAll(views.map { it.id }.toSet())   // what went, went
                 loaded = true
+                // The last entry of the chosen site went: an empty list would look like a loss.
+                if (only != null && Sites.filter(views, only).isEmpty()) only = null
+                siteButton?.apply { isEnabled = true; text = siteText() }
                 renderList()
             } catch (e: Exception) { showProblem(messageOf(e)) }
         }
@@ -201,7 +229,7 @@ class MainActivity : Activity() {
         val c = content ?: return
         if (!loaded) return
         val term = query.trim().lowercase()
-        val shown = if (term.isEmpty()) views else views.filter { it.matches(term) }
+        val shown = Sites.filter(views, only).filter { term.isEmpty() || it.matches(term) }
         if (shown.isEmpty()) {
             showMessage(if (views.isEmpty()) t("list.empty") else t("list.noMatch", "q" to query.trim()))
             return

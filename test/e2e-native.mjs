@@ -73,6 +73,9 @@ if (!sealed || sealed.convertError) throw new Error('the vault could not seal it
 fs.writeFileSync(out, JSON.stringify({
   proxyUrl: `ws://${process.env.E2E_HOST || '127.0.0.1'}:${port}`,
   master: phone.enrolled.master, cert: phone.enrolled.cert, deviceId: phone.enrolled.deviceId,
+  // El acta con la que el teléfono quedó enrolado: sin ella no sabe a quién sellar. Es la de
+  // antes de darle `passwords`, así que la app tiene que traer la nueva.
+  acta: phone.enrolled.acta,
   // Las públicas TAL CUAL las escribe el pilar: el acta y el papel las comparan como texto.
   publickey: phone.dev.publickey, encPub: phone.enc.encPublickey,
   privateJwk: phone.dev.privateJwk, encPrivateJwk: phone.enc.encPrivateJwk,

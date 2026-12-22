@@ -1,9 +1,13 @@
 package com.dotrino.passmanager
 
+import com.dotrino.passmanager.core.Changes
 import com.dotrino.passmanager.core.Entry
 import com.dotrino.passmanager.core.Field
 import com.dotrino.passmanager.core.Generate
+import com.dotrino.passmanager.core.Generated
 import com.dotrino.passmanager.core.PmKeys
+import com.dotrino.passmanager.core.Sites
+import com.dotrino.passmanager.core.View
 import com.dotrino.passmanager.core.Totp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +33,46 @@ class CoreTest {
         assertEquals(listOf("secret", "notes", "label:cédula"), e.privateKeys())
         assertEquals("a@b.c", Entry(id = "e2", fields = e.fields).who())
         assertEquals(listOf("banco.com"), Entry.normalizeSites(listOf(" Banco.com ", "banco.com", "")))
+    }
+
+    @Test fun aPastedAddressLeavesItsHost() {
+        assertEquals("banco.com.ec", Sites.normalize(" https://Banco.com.ec/entrar?x=1 "))
+        assertEquals("*.banco.com", Sites.normalize("*.banco.com"))
+        assertEquals("localhost", Sites.normalize("http://localhost:8080/"))
+        assertEquals("xn--and-6ma2c.com", Sites.normalize("ñandú.com"))
+        assertEquals(listOf("", "", "", ""), listOf("", "ftp://x.com", "javascript://x", "a%b").map(Sites::normalize))
+    }
+
+    @Test fun aSiteShowsWhatIsFiledThereAndTheCountAgrees() {
+        fun view(id: String, vararg sites: String) = View(id, "login", id, sites.toList(), "", emptyList(), emptyList(), true, false, false, false, false, null, 0, emptyMap())
+        val all = listOf(view("a", "x.com", "y.com"), view("b", "x.com"), view("c"), view("d", "sub.x.com"))
+        assertEquals(listOf("sub.x.com" to 1, "x.com" to 2, "y.com" to 1, null to 1), Sites.count(all))
+        assertEquals(listOf("a", "b"), Sites.filter(all, "x.com").map { it.id })
+        assertEquals(listOf("c"), Sites.filter(all, Sites.ANYWHERE).map { it.id })
+        assertEquals(4, Sites.filter(all, null).size)
+    }
+
+    @Test fun whatIsGeneratedIsNotedDownNewestFirstWithACap() {
+        Generated.clear()
+        val first = Generated.new("x.com", 1)
+        assertEquals(listOf(first), Generated.list())
+        repeat(Generated.MAX) { Generated.new() }
+        assertEquals(Generated.MAX, Generated.list().size)
+        assertTrue(first !in Generated.list())
+        val last = Generated.list().first()
+        Generated.forget(last.id)
+        assertTrue(last !in Generated.list())
+        Generated.clear()
+    }
+
+    @Test fun aHintAloneIsNotAChange() {
+        assertTrue(Changes(hint = "ana").isEmpty)
+        assertTrue(!Changes(secret = "").isEmpty)
+    }
+
+    @Test fun everyTextIsInBothLanguages() {
+        val d = I18n.parse(javaClass.getResource("/i18n.json")!!.readText())
+        assertEquals(d.getValue("es").keys, d.getValue("en").keys)
     }
 
     /** RFC 6238, appendix B (SHA-1, 8 digits). */

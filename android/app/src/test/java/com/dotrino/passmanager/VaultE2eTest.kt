@@ -50,7 +50,7 @@ class VaultE2eTest {
         val f = Json.parseToJsonElement(out.readText()).jsonObject
         fun s(k: String) = f[k]!!.jsonPrimitive.content
         val keys = SoftKeys(f["privateJwk"]!!.jsonObject, f["encPrivateJwk"]!!.jsonObject, s("publickey"), s("encPub"))
-        val profile = Profile.of(keys, null, Profile.VaultLink(s("master"), s("proxyUrl"), f["cert"]!!.jsonObject, s("deviceId")))
+        val profile = Profile.of(keys, f["acta"]!!.jsonObject,Profile.VaultLink(s("master"), s("proxyUrl"), f["cert"]!!.jsonObject, s("deviceId")))
         val warnings = ArrayList<String>()
         val o = PmBoot.open(profile, emptyList(), { p, conn -> ActaSync.update(p, conn, { _, _ -> }) }) { w, e -> warnings.add("$w: $e") }
         opened = o

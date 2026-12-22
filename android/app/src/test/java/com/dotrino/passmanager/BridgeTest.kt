@@ -183,6 +183,18 @@ class BridgeTest {
         assertEquals(vault.digest("e1", "secret", "otra"), back.digests["secret"])
     }
 
+    /** Typed again as it was = nothing to write, told without opening it nor asking for an approval. */
+    @Test fun aPrivateValueTypedAsItWasIsNotAChange() = runBlocking<Unit> {
+        js("put", account)
+        val v = vault.list().single()
+        val before = asked()
+        val same = Changes(secret = "la contraseña larga", notes = "una nota", fields = listOf(Field("cédula", "1712345678", null, private = true)), hint = "ana@empresa.com")
+        assertTrue(vault.onlyChanged(v, same).isEmpty)
+        val other = vault.onlyChanged(v, same.copy(secret = "otra", notes = ""))
+        assertEquals("otra", other.secret); assertEquals("", other.notes); assertTrue(other.fields.isEmpty())
+        assertEquals(before, asked())
+    }
+
     @Test fun whatTheJsDevicePatchesIsReadHere() = runBlocking<Unit> {
         vault.put(Entry(id = "n2", title = "Wifi", secret = "vieja"))
         js("patch", JsonPrimitive("n2"), buildJsonObject { put("secret", "nueva"); put("username", "casa") })

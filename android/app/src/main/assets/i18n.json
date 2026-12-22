@@ -106,7 +106,19 @@
   "passkey.detail": "Para {site} · usada {n} veces",
   "passkey.noneForSite": "Contraseñas no tiene una passkey que sirva para {site}. Si la borraste en el sitio, la que queda aquí ya no sirve: puedes borrarla.",
   "delete.pending": "Pedido enviado: se borrará cuando lo apruebes en uno de tus aparatos.",
-  "delete.pendingTag": "Borrado pendiente"
+  "delete.pendingTag": "Borrado pendiente",
+  "sites.where": "Sitio: {site}",
+  "sites.all": "todos",
+  "sites.title": "Dónde tienes algo guardado",
+  "edit.badSite": "Escribe un dominio, como banco.com.ec. Con *.banco.com.ec vale cualquier subdominio.",
+  "field.kind": "Tipo: {kind}",
+  "field.kindTitle": "Tipo de dato",
+  "kind.none": "Sin tipo",
+  "gen.title": "Contraseñas generadas",
+  "gen.new": "Generar una contraseña",
+  "gen.noSite": "sin sitio",
+  "gen.forget": "Olvidar",
+  "gen.hint": "Se recuerdan hasta que se cierre la app. Guárdalas en una entrada para no perderlas."
  },
  "en": {
   "close": "Close",
@@ -215,6 +227,18 @@
   "passkey.detail": "For {site} · used {n} times",
   "passkey.noneForSite": "Passwords has no passkey that works for {site}. If you deleted it on the site, the one left here no longer works: you can delete it.",
   "delete.pending": "Request sent: it will be deleted when you approve it on one of your devices.",
-  "delete.pendingTag": "Deletion pending"
+  "delete.pendingTag": "Deletion pending",
+  "sites.where": "Site: {site}",
+  "sites.all": "all",
+  "sites.title": "Where you have something saved",
+  "edit.badSite": "Type a domain, like bank.example. With *.bank.example any subdomain works.",
+  "field.kind": "Type: {kind}",
+  "field.kindTitle": "Type of detail",
+  "kind.none": "No type",
+  "gen.title": "Generated passwords",
+  "gen.new": "Generate a password",
+  "gen.noSite": "no site",
+  "gen.forget": "Forget",
+  "gen.hint": "Kept until the app closes. Save them in an entry so you do not lose them."
  }
 }

@@ -46,6 +46,9 @@ data class Changes(
     /** The passkey's new counter, after signing with it: it lives in the view (`webauthn.signCount`). */
     val signCount: Long? = null,
 ) {
+    /** Nothing to write. The hint alone is not a change: it follows from the others. */
+    val isEmpty: Boolean get() = copy(hint = null) == Changes()
+
     internal fun fixed(k: String): String? = when (k) {
         "name" -> name; "username" -> username; "secret" -> secret; "totp" -> totp; "notes" -> notes; else -> null
     }
@@ -365,6 +368,21 @@ class PmVault(
 
     /** A value's digest, to say whether it is already saved the same without opening anything. */
     suspend fun digest(id: String, key: String, value: String) = PmKeys.valueDigest(keys().kcmp, id, key, value)
+
+    /**
+     * [changes] without the private values that were typed again exactly as they are saved: that
+     * is not a change, and it is told by the digests, without opening anything (DISENO §4.3). A
+     * public value is compared by whoever edits, who has it in front.
+     */
+    suspend fun onlyChanged(view: View, changes: Changes): Changes {
+        suspend fun same(key: String, value: String) = value.isNotEmpty() && view.digests[sealedKey(key)] == digest(view.id, key, value)
+        return changes.copy(
+            secret = changes.secret?.takeUnless { same("secret", it) },
+            totp = changes.totp?.takeUnless { same("totp", it) },
+            notes = changes.notes?.takeUnless { same("notes", it) },
+            fields = changes.fields.filterNot { it.private && it.key in view.privateKeys && same(it.key, it.value) },
+        )
+    }
 
     private fun Entry.copyFixed(f: String): String = when (f) {
         "name" -> name; "username" -> username; "secret" -> secret; "totp" -> totp; "notes" -> notes; else -> ""

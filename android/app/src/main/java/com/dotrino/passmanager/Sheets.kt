@@ -13,8 +13,9 @@ import android.widget.TextView
 import com.dotrino.passmanager.core.Changes
 import com.dotrino.passmanager.core.Entry
 import com.dotrino.passmanager.core.Field
-import com.dotrino.passmanager.core.Generate
+import com.dotrino.passmanager.core.Generated
 import com.dotrino.passmanager.core.PmVault
+import com.dotrino.passmanager.core.Sites
 import com.dotrino.passmanager.core.Totp
 import com.dotrino.passmanager.core.View as EntryView
 import java.util.UUID
@@ -155,7 +156,7 @@ class DetailSheet(private val act: MainActivity, private val vault: PmVault, pri
  */
 class EditSheet(private val act: MainActivity, private val vault: PmVault, private val view: EntryView?) {
     /** A free field on the form. [had] = it exists in the vault; [known] = its value is in hand (public). */
-    private class Row(val key: String?, val label: EditText, val value: EditText, var private: Boolean, val had: Boolean, val known: String?, var removed: Boolean = false)
+    private class Row(val key: String?, val label: EditText, val value: EditText, var private: Boolean, val had: Boolean, val known: String?, var removed: Boolean = false, var kind: String? = null)
 
     private var dialog: Dialog? = null
     private lateinit var body: LinearLayout
@@ -215,7 +216,7 @@ class EditSheet(private val act: MainActivity, private val vault: PmVault, priva
         body.add(caption(t("field.secret")), top = 14)
         secret = input("edit-secret", "", secret = true)
         body.add(keepable("secret", secret, view?.hasSecret == true), top = 4)
-        body.add(act.pill(t("generate")) { secret.isEnabled = true; dropFixed.remove("secret"); secret.setText(Generate.password()) }.apply { tag = "edit-generate" }, top = 8, width = ViewGroup.LayoutParams.WRAP_CONTENT)
+        body.add(act.pill(t("generate")) { secret.isEnabled = true; dropFixed.remove("secret"); secret.setText(Generated.new(typedSites().firstNotNullOfOrNull { s -> Sites.normalize(s).ifEmpty { null } } ?: "").value) }.apply { tag = "edit-generate" }, top = 8, width = ViewGroup.LayoutParams.WRAP_CONTENT)
 
         body.add(caption(t("field.totp")), top = 14)
         totp = input("edit-totp", t("field.totpHint"), secret = true)
@@ -243,6 +244,21 @@ class EditSheet(private val act: MainActivity, private val vault: PmVault, priva
         val row = Row(key, l, v, private, had, known)
         rows.add(row)
         val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; tag = "free-row" }
+        // What it is (an email, a phone…): with a kind, the extension knows which box of a form it goes in.
+        if (!had) {
+            val kind = act.label("", 13f, act.col(R.color.m_accent), bold = true).apply { tag = "free-kind"; setPadding(act.px(4), act.px(4), act.px(4), act.px(8)) }
+            fun nameOf(k: String) = if (k.isEmpty()) t("kind.none") else t("kind.$k")
+            fun paintKind() { kind.text = t("field.kind", "kind" to nameOf(row.kind ?: "")) }
+            paintKind()
+            kind.setOnClickListener {
+                act.pickSheet(t("field.kindTitle"), (listOf("") + Field.KINDS).map { it to nameOf(it) }, row.kind ?: "", "kind") { k ->
+                    // The kind's own name as the label, unless the person wrote one.
+                    if (l.text.isBlank() || l.text.toString() == row.kind?.let(::nameOf)) l.setText(if (k.isEmpty()) "" else nameOf(k))
+                    row.kind = k.ifEmpty { null }; paintKind()
+                }
+            }
+            box.add(kind)
+        }
         box.add(l); box.add(v, top = 6)
         val mark = act.label("", 13f, act.col(R.color.m_accent), bold = true).apply { tag = "free-private"; setPadding(act.px(4), act.px(8), act.px(14), 0) }
         fun paint() { mark.text = t(if (row.private) "field.private" else "field.public") }
@@ -262,12 +278,16 @@ class EditSheet(private val act: MainActivity, private val vault: PmVault, priva
         free.add(box, top = 14)
     }
 
+    private fun typedSites() = sites.text.toString().split(",", " ", "\n").map { it.trim() }.filter { it.isNotEmpty() }
+
     private fun save() {
-        val siteList = sites.text.toString().split(",", " ", "\n").map { it.trim() }.filter { it.isNotEmpty() }
+        // A whole address may be pasted: its host is what is kept. What was already saved stays as it is.
+        val siteList = typedSites().map { s -> if (view != null && s in view.sites) s else Sites.normalize(s) }
+        if ("" in siteList) { act.toast(t("edit.badSite")); return }
         val nm = name.text.toString().trim(); val user = username.text.toString().trim()
         if (view == null) {
             if (nm.isEmpty() && siteList.isEmpty() && user.isEmpty()) { act.toast(t("edit.needTitle")); return }
-            val fields = rows.mapNotNull { r -> val l = r.label.text.toString().trim(); val v = r.value.text.toString(); if (l.isEmpty() || v.isEmpty()) null else Field(l, v, null, r.private) }
+            val fields = rows.mapNotNull { r -> val l = r.label.text.toString().trim(); val v = r.value.text.toString(); if (l.isEmpty() || v.isEmpty()) null else Field(l, v, r.kind, r.private) }
             val entry = Entry(
                 id = UUID.randomUUID().toString(), title = siteList.firstOrNull() ?: nm, name = nm, sites = siteList, username = user,
                 secret = secret.text.toString(), totp = totp.text.toString().trim(), notes = notes.text.toString(), fields = fields,
@@ -294,7 +314,7 @@ class EditSheet(private val act: MainActivity, private val vault: PmVault, priva
             } else {
                 val l = r.label.text.toString().trim()
                 if (l.isEmpty() || typed.isEmpty()) continue
-                val f = Field(l, typed, null, r.private); changed.add(f); if (!r.private) publicAfter.add(f)
+                val f = Field(l, typed, r.kind, r.private); changed.add(f); if (!r.private) publicAfter.add(f)
             }
         }
         val sitesNow = Entry.normalizeSites(siteList)
@@ -307,6 +327,6 @@ class EditSheet(private val act: MainActivity, private val vault: PmVault, priva
             fields = changed, removeFields = removed,
             sites = sitesNow.takeIf { it != view.sites }, hint = hint,
         )
-        act.ask({ it.patch(view.id, changes) }) { dialog?.dismiss(); act.toast(t("saved")); act.reload() }
+        act.ask({ v -> v.onlyChanged(view, changes).let { if (!it.isEmpty) v.patch(view.id, it) } }) { dialog?.dismiss(); act.toast(t("saved")); act.reload() }
     }
 }

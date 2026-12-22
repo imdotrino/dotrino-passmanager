@@ -27,7 +27,7 @@ class DebugApp : Application() {
                 val f = Json.parseToJsonElement(String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)).jsonObject
                 fun s(k: String) = f.getValue(k).jsonPrimitive.content
                 val keys = SoftKeys(f.getValue("privateJwk").jsonObject, f.getValue("encPrivateJwk").jsonObject, s("publickey"), s("encPub"))
-                val profile = Profile.of(keys, null, Profile.VaultLink(s("master"), s("proxyUrl"), f.getValue("cert").jsonObject, s("deviceId")))
+                val profile = Profile.of(keys, f["acta"]?.jsonObject, Profile.VaultLink(s("master"), s("proxyUrl"), f.getValue("cert").jsonObject, s("deviceId")))
                 Passmanager.reset()
                 Passmanager.source = object : Passmanager.Source {
                     override suspend fun profile() = profile
