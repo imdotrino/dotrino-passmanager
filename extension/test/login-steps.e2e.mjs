@@ -7,6 +7,7 @@
 //
 //   python3 -m http.server 8099 --directory web/test &
 //   node extension/test/login-steps.e2e.mjs
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -22,7 +23,7 @@ const SITE = process.env.SITE || 'http://localhost:8099'
 const perfil = await mkdtemp(join(tmpdir(), 'pm-chrome-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...OFFLINE],
 })
 
 const fallos = []

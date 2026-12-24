@@ -10,6 +10,7 @@
 // `sealed-convert` directamente (`_vault.mjs`). Esta no: usa la pantalla.
 //
 //   npm run test:convertir
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -23,7 +24,7 @@ const EXT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dir = await mkdtemp(join(tmpdir(), 'pm-convertir-'))
 const ctx = await chromium.launchPersistentContext(dir, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...OFFLINE],
   viewport: { width: 900, height: 820 },
 })
 const fallos = []

@@ -55,11 +55,11 @@
     "test:action-icon": "node extension/test/action-icon.e2e.mjs"
   },
   "dependencies": {
-    "@dotrino/identity": "0.137.0",
-    "@dotrino/proxy-client": "0.82.4",
-    "@dotrino/store": "0.14.2",
+    "@dotrino/identity": "0.147.0",
+    "@dotrino/proxy-client": "0.85.0",
+    "@dotrino/store": "0.15.2",
     "@dotrino/update": "0.12.1",
-    "@dotrino/vault": "0.121.2"
+    "@dotrino/vault": "0.135.0"
   },
   "optionalDependencies": {
     "@dotrino/webrtc": "0.1.1"

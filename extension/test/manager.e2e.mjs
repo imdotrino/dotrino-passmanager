@@ -12,6 +12,7 @@
 //
 //   npm run test:web &
 //   npm run test:gestor
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -28,7 +29,7 @@ const SITE = process.env.SITE || 'http://localhost:8099'
 const perfil = await mkdtemp(join(tmpdir(), 'pm-gestor-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...OFFLINE],
   viewport: { width: 900, height: 820 },
 })
 const fallos = []

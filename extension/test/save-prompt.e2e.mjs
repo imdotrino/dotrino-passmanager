@@ -10,6 +10,7 @@
 //   node extension/test/guardar.e2e.mjs
 //
 // `PLAYWRIGHT` apunta al paquete si no está instalado aquí (p. ej. el de dotrino-test).
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -31,7 +32,7 @@ const ctx = await chromium.launchPersistentContext(perfil, {
     '--headless=new',
     `--disable-extensions-except=${EXT}`,
     `--load-extension=${EXT}`,
-    '--no-sandbox',
+    '--no-sandbox', ...OFFLINE,
   ],
 })
 

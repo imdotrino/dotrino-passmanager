@@ -1,11 +1,15 @@
 // Copia `lib/src` dentro de la extensión. Una extensión MV3 solo puede importar de su
 // propia carpeta, así que la librería viaja con ella. Se regenera, no se commitea.
 import { cp, rm, mkdir, readFile, writeFile, readdir } from 'node:fs/promises'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const vendor = join(here, 'src/vendor')
+// De dónde salen las librerías vecinas. `here` es la ruta real: con esta carpeta enlazada,
+// `../..` no es el directorio del enlace, así que se puede decir con DOTRINO_SIBLINGS.
+const siblings = resolve(process.env.DOTRINO_SIBLINGS || join(here, '../..'))
+console.log('siblings:', siblings)
 
 await rm(vendor, { recursive: true, force: true })
 await mkdir(vendor, { recursive: true })
@@ -45,19 +49,21 @@ console.log('vendor: sealed/* → the copy of @dotrino/identity/content')
 const VAULT_FILES = ['index.js', 'enroll.js', 'protocol.js', 'passwordLogins.js', 'loginClient.js', 'b64.js',
   'browser.js', 'procContext.js', 'sealed.js', 'admin.js', 'revocation.js',
   // ABRIR EL CAJÓN `transport` (identity ≥ 0.142.0, `vaultTransport`).
-  'drawer.js']
+  'drawer.js',
+  // LO DIRIGIDO VA SELLADO (vault lib ≥ 0.135.0): con quién se habla sellado y cómo se contesta.
+  'sealedChannels.js']
 await mkdir(join(vendor, 'vault/core'), { recursive: true })
-for (const f of VAULT_FILES) await cp(join(here, '../../dotrino-vault/lib/src/', f), join(vendor, 'vault/', f))
-await cp(join(here, '../../dotrino-vault/lib/src/core'), join(vendor, 'vault/core'), { recursive: true })
-await cp(join(here, '../../dotrino-compat/src'), join(vendor, 'compat'), { recursive: true })
+for (const f of VAULT_FILES) await cp(join(siblings, 'dotrino-vault/lib/src/', f), join(vendor, 'vault/', f))
+await cp(join(siblings, 'dotrino-vault/lib/src/core'), join(vendor, 'vault/core'), { recursive: true })
+await cp(join(siblings, 'dotrino-compat/src'), join(vendor, 'compat'), { recursive: true })
 await mkdir(join(vendor, 'roadmap'), { recursive: true })
-for (const f of ['index.js', 'manifests.js']) await cp(join(here, '../../dotrino-roadmap/src/', f), join(vendor, 'roadmap/', f))
+for (const f of ['index.js', 'manifests.js']) await cp(join(siblings, 'dotrino-roadmap/src/', f), join(vendor, 'roadmap/', f))
 await mkdir(join(vendor, 'store'), { recursive: true })
-await cp(join(here, '../../dotrino-store/store/core.js'), join(vendor, 'store/core.js'))
-await cp(join(here, '../../dotrino-opaque/src/index.js'), join(vendor, 'opaque/index.js'))
+await cp(join(siblings, 'dotrino-store/store/core.js'), join(vendor, 'store/core.js'))
+await cp(join(siblings, 'dotrino-opaque/src/index.js'), join(vendor, 'opaque/index.js'))
 await mkdir(join(vendor, 'opaque/build'), { recursive: true })
 for (const f of ['opaque.js', 'wasm-bytes.js']) {
-  await cp(join(here, '../../dotrino-opaque/build/', f), join(vendor, 'opaque/build/', f))
+  await cp(join(siblings, 'dotrino-opaque/build/', f), join(vendor, 'opaque/build/', f))
 }
 console.log('vendor: @dotrino/{vault (whole core),compat,roadmap,store/core,opaque} → extension/src/vendor/')
 
@@ -70,6 +76,7 @@ const DESNUDOS = {
   '@dotrino/identity/content': 'identity/content.js',
   '@dotrino/identity/machine': 'identity/machine.js',
   '@dotrino/identity/facade': 'identity/facade.js',
+  '@dotrino/identity/vault-seal': 'identity/vaultSeal.js',
   '@dotrino/opaque': 'opaque/index.js',
   '@dotrino/compat': 'compat/index.js',
   '@dotrino/compat/ranges': 'compat/ranges.js',
@@ -105,19 +112,21 @@ await reescribirDesnudos(join(vendor, 'roadmap'))
 // algo que lo dice si alguien lo llama sin inyectar nada.
 const SIN_WASM = 'const fuera = () => { throw new Error("opaque: inject it (in the extension it lives in the sandbox page: opaque-bridge.js)") }\n' +
   'const opaquePorDefecto = new Proxy({}, { get: () => fuera })\n'
-{
-  const ruta = join(vendor, 'vault/passwordLogins.js')
-  await writeFile(ruta, (await readFile(ruta, 'utf8')).replace(
-    "import { server as opaquePorDefecto, suiteId as suitePorDefecto } from '../opaque/index.js'",
-    SIN_WASM + 'const suitePorDefecto = fuera'))
+// Si el import cambia de forma, se para: un `replace` que no casa dejaba el WASM dentro sin
+// que nada lo dijera.
+async function sinWasm (archivo, linea, sustituto) {
+  const ruta = join(vendor, archivo)
+  const code = await readFile(ruta, 'utf8')
+  if (!code.includes(linea)) throw new Error(`vendor: ${archivo}: the opaque import changed shape; check build.mjs`)
+  await writeFile(ruta, code.replace(linea, sustituto))
 }
+await sinWasm('vault/passwordLogins.js',
+  "import { server as opaquePorDefecto, client as opaqueClientePorDefecto, suiteId as suitePorDefecto } from '../opaque/index.js'",
+  SIN_WASM + 'const opaqueClientePorDefecto = opaquePorDefecto\nconst suitePorDefecto = fuera')
 // Lo mismo del lado de quien ENTRA: `loginWithPassword` también acepta el OPAQUE inyectado
 // (`@dotrino/vault` 0.69.0) y aquí siempre se le pasa el del puente.
-{
-  const ruta = join(vendor, 'vault/loginClient.js')
-  await writeFile(ruta, (await readFile(ruta, 'utf8')).replace(
-    "import { client as opaquePorDefecto } from '../opaque/index.js'", SIN_WASM))
-}
+await sinWasm('vault/loginClient.js',
+  "import { client as opaquePorDefecto } from '../opaque/index.js'", SIN_WASM)
 // La copia del OPAQUE resuelve su WASM por ruta relativa: se conserva `build/`.
 {
   const ruta = join(vendor, 'opaque/index.js')
@@ -127,7 +136,7 @@ const SIN_WASM = 'const fuera = () => { throw new Error("opaque: inject it (in t
 // El transporte del ecosistema viaja con la extensión: MV3 solo importa de su propia
 // carpeta. Se toma del repo hermano mientras 0.12.0 no esté en npm — es la versión
 // que sabe persistir la identidad en un service worker.
-const proxySrc = join(here, '../../dotrino-proxy-client/src')
+const proxySrc = join(siblings, 'dotrino-proxy-client/src')
 await cp(proxySrc, join(vendor, 'proxy-client'), { recursive: true })
 console.log('vendor: dotrino-proxy-client/src → extension/src/vendor/proxy-client')
 
@@ -136,11 +145,11 @@ console.log('vendor: dotrino-proxy-client/src → extension/src/vendor/proxy-cli
 // base64url, el JSON viejo—. Escribir aquí otro parser sería tener dos ideas distintas
 // de qué es una invitación, que es justo lo que se acaba de quitar.
 await mkdir(join(vendor, 'vault'), { recursive: true })
-await cp(join(here, '../../dotrino-vault/lib/src/invite.js'), join(vendor, 'vault/invite.js'))
+await cp(join(siblings, 'dotrino-vault/lib/src/invite.js'), join(vendor, 'vault/invite.js'))
 // …y lo que ELLA importa. `invite.js` pasó a sacar su base64url de `b64.js` —una sola
 // implementación para el binario, la pestaña y esto— y aquí nadie lo copiaba: el grafo no
 // resolvía y el service worker no arrancaba. Se copia al lado, que es donde lo busca.
-await cp(join(here, '../../dotrino-vault/lib/src/b64.js'), join(vendor, 'vault/b64.js'))
+await cp(join(siblings, 'dotrino-vault/lib/src/b64.js'), join(vendor, 'vault/b64.js'))
 console.log('vendor: dotrino-vault/lib/src/{invite,b64}.js → extension/src/vendor/vault/')
 
 // LOS MENSAJES AL MESSENGER de los aparatos de la cuenta (`own.js` de remote-agent): el
@@ -149,7 +158,7 @@ console.log('vendor: dotrino-vault/lib/src/{invite,b64}.js → extension/src/ven
 // dispositivo es autónomo y puede enviar mensajes al messenger»). Se copia, no se reescribe.
 await mkdir(join(vendor, 'remote-agent'), { recursive: true })
 const ownPath = join(vendor, 'remote-agent/own.js')
-await writeFile(ownPath, (await readFile(join(here, '../../dotrino-remote-agent/src/own.js'), 'utf8'))
+await writeFile(ownPath, (await readFile(join(siblings, 'dotrino-remote-agent/src/own.js'), 'utf8'))
   .replace("from '@dotrino/identity/acta'", "from '../identity/acta.js'"))
 console.log('vendor: dotrino-remote-agent/src/own.js → extension/src/vendor/remote-agent/own.js')
 
@@ -165,12 +174,12 @@ console.log('vendor: dotrino-remote-agent/src/own.js → extension/src/vendor/re
 //
 // Se sustituye por un no-op. Lo que se publica no lleva ni la URL ni el `import()`.
 await mkdir(join(vendor, 'topbar'), { recursive: true })
-await cp(join(here, '../../dotrino-topbar/src/index.js'), join(vendor, 'topbar/index.js'))
-await cp(join(here, '../../dotrino-nav/src'), join(vendor, 'nav'), { recursive: true })
-await cp(join(here, '../../dotrino-support/src'), join(vendor, 'support'), { recursive: true })
+await cp(join(siblings, 'dotrino-topbar/src/index.js'), join(vendor, 'topbar/index.js'))
+await cp(join(siblings, 'dotrino-nav/src'), join(vendor, 'nav'), { recursive: true })
+await cp(join(siblings, 'dotrino-support/src'), join(vendor, 'support'), { recursive: true })
 // El sol/luna del topbar (topbar ≥ 0.16) cambia el tema con `@dotrino/theme`.
 await mkdir(join(vendor, 'theme'), { recursive: true })
-await cp(join(here, '../../dotrino-theme/src/index.js'), join(vendor, 'theme/index.js'))
+await cp(join(siblings, 'dotrino-theme/src/index.js'), join(vendor, 'theme/index.js'))
 console.log('vendor: dotrino-{topbar,nav,support,theme}/src → extension/src/vendor/')
 
 // Los imports desnudos del topbar pasan a ser las copias que viajan al lado. Y se borra
@@ -191,17 +200,25 @@ const supportPath = join(vendor, 'support/index.js')
 const support = await readFile(supportPath, 'utf8')
 // La versión fijada en la URL cambia con cada support (0.9.0 la subió de @0.4 a @0.8): se lee
 // del archivo, y todo lo demás del bloque tiene que ser idéntico o se para.
-const pin = support.match(/const _STORE_CDN = 'https:\/\/cdn\.jsdelivr\.net\/npm\/@dotrino\/store@([0-9.]+)\/src\/index\.js'/)?.[1]
-if (!pin) throw new Error('support: remote store import not found; check the vendor trimming')
 // Las líneas de tipos (`/** … */`, support ≥ 0.10.1) pueden ir delante de cada función; el
-// cuerpo tiene que ser el de siempre, o se para.
+// cuerpo tiene que ser uno de los dos conocidos, o se para: con CDN de respaldo (≤ 0.10.2) o
+// sin él (solo el `import('@dotrino/store')`, que aquí tampoco resuelve).
 const jsdoc = String.raw`(?:/\*\*[^\n]*\*/\n)?`
-const remoto = new RegExp(
-  String.raw`const _STORE_CDN = 'https://cdn\.jsdelivr\.net/npm/@dotrino/store@${pin.replace(/\./g, '\\.')}/src/index\.js'\n` +
+const contar = (then1, then2) => jsdoc +
+  String.raw`function recordAppOpen\(appId\) \{\n  if \(!appId \|\| _openRecorded\.has\(appId\)\) return\n  _openRecorded\.add\(appId\)\n  _loadStore\(\)\n    ` +
+  then1 + String.raw`\n    ` + then2 + String.raw`\n    \.catch\(\(\) => \{ /\* store no disponible \(offline, bloqueado…\): best-effort \*/ \}\)\n\}`
+const conCdn = new RegExp(
+  String.raw`const _STORE_CDN = 'https://cdn\.jsdelivr\.net/npm/@dotrino/store@[0-9.]+/src/index\.js'\n` +
   jsdoc + String.raw`async function _loadStore\(\) \{\n  try \{ return await import\('@dotrino/store'\) \}\n  catch \{ return await import\(/\* @vite-ignore \*/ _STORE_CDN\) \}\n\}\n` +
-  jsdoc + String.raw`function recordAppOpen\(appId\) \{\n  if \(!appId \|\| _openRecorded\.has\(appId\)\) return\n  _openRecorded\.add\(appId\)\n  _loadStore\(\)\n    \.then\(\(mod\) => mod\.Store\.connect\(\)\)\n    \.then\(\(store\) => store\.recordOpen\(appId\)\)\n    \.catch\(\(\) => \{ /\* store no disponible \(offline, bloqueado…\): best-effort \*/ \}\)\n\}`
+  contar(String.raw`\.then\(\(mod\) => mod\.Store\.connect\(\)\)`, String.raw`\.then\(\(store\) => store\.recordOpen\(appId\)\)`)
 )
-if (!remoto.test(support)) {
+const sinCdn = new RegExp(
+  String.raw`let _storeMissingWarned = false\n` +
+  jsdoc + String.raw`async function _loadStore\(\) \{\n  try \{\n    return await import\('@dotrino/store'\)\n  \} catch \(err\) \{\n(?:    [^\n]*\n)*?  \}\n\}\n` +
+  contar(String.raw`\.then\(\(mod\) => mod\?\.Store\.connect\(\)\)`, String.raw`\.then\(\(store\) => store\?\.recordOpen\(appId\)\)`)
+)
+const remoto = [conCdn, sinCdn].find((re) => re.test(support))
+if (!remoto) {
   throw new Error('support: the open counter changed shape; check the vendor trimming')
 }
 const recortado = support.replace(remoto,
@@ -213,7 +230,7 @@ function recordAppOpen() {}`)
 if (recortado.includes('cdn.jsdelivr.net')) throw new Error('support: a jsDelivr URL remains after trimming')
 if (recortado.includes("import('@dotrino/store')")) throw new Error('support: the store import remains after trimming')
 await writeFile(supportPath, recortado)
-console.log(`vendor: support without the open counter (store@${pin} removed, no remote code)`)
+console.log('vendor: support without the open counter (no store import, no remote code)')
 
 // LA TARJETA DE PERFIL del ecosistema (CONVENCIONES §6.1). Trae el editor —nombre, foto,
 // redes, datos— y además SU PROPIO conmutador de perfiles, con borrado, cuando se le pasa
@@ -221,7 +238,10 @@ console.log(`vendor: support without the open counter (store@${pin} removed, no 
 // `profile-remove`) sin ninguna pantalla que las usara, y escribir aquí otro formulario
 // sería reimplementar un pilar a mano — lo que la regla principal prohíbe.
 await mkdir(join(vendor, 'profile'), { recursive: true })
-await cp(join(here, '../../dotrino-profile/src/index.js'), join(vendor, 'profile/index.js'))
+const profileSrc = join(siblings, 'dotrino-profile/src')
+const profileFiles = new Set(['index.js'])
+await seguirImports(join(profileSrc, 'index.js'), profileFiles)
+for (const f of profileFiles) await cp(join(profileSrc, f), join(vendor, 'profile/', f))
 const profilePath = join(vendor, 'profile/index.js')
 await writeFile(profilePath, (await readFile(profilePath, 'utf8'))
   .replace("from '@dotrino/identity/capabilities'", "from '../identity/capabilities.js'")
@@ -231,7 +251,7 @@ console.log('vendor: dotrino-profile/src/index.js → extension/src/vendor/profi
 // El sellado extremo a extremo es de @dotrino/identity (la misma cripto que usa el
 // vault para los secretos sellados). No se reescribe: viaja.
 await mkdir(join(vendor, 'identity'), { recursive: true })
-await cp(join(here, '../../dotrino-identity/vault/content.js'), join(vendor, 'identity/content.js'))
+await cp(join(siblings, 'dotrino-identity/vault/content.js'), join(vendor, 'identity/content.js'))
 console.log('vendor: dotrino-identity/vault/content.js → extension/src/vendor/identity/content.js')
 
 // El NÚCLEO de identidad, para que cada perfil tenga su llave de verdad (acta,
@@ -243,10 +263,12 @@ console.log('vendor: dotrino-identity/vault/content.js → extension/src/vendor/
 // (identity 0.84) y aquí nadie lo copió, así que el service worker moría al arrancar por
 // un import que no resuelve. Y muere en silencio: sin worker no hay marcador, no hay
 // aviso y no hay error en ninguna parte — la extensión parece estar y no está.
-const identitySrc = join(here, '../../dotrino-identity/vault')
+const identitySrc = join(siblings, 'dotrino-identity/vault')
 const identityFiles = new Set(['core.js', 'acta.js', 'capabilities.js', 'remote.js', 'keyid.js', 'avatar.js',
   // La bóveda de la pestaña envuelve el núcleo con la misma clase que el binario.
-  'facade.js', 'machine.js'])
+  'facade.js', 'machine.js',
+  // El sellado de lo que va y viene de la bóveda (identity ≥ 0.147.0): lo usa `loginClient`.
+  'vaultSeal.js'])
 for (const f of [...identityFiles]) await seguirImports(join(identitySrc, f), identityFiles)
 for (const f of identityFiles) await cp(join(identitySrc, f), join(vendor, 'identity/', f))
 
@@ -259,7 +281,7 @@ const STATIC = [
   ['@dotrino/vault/drawer', '__vaultDrawer', '../vault/drawer.js'],
   ['@dotrino/vault/sealed', '__vaultSealed', '../vault/sealed.js']
 ]
-for (const f of ['core.js', 'remote.js']) {
+for (const f of ['core.js', 'remote.js', 'vaultSeal.js']) {
   const at = join(vendor, 'identity/', f)
   let code = await readFile(at, 'utf8')
   let head = ''
@@ -323,6 +345,9 @@ async function verificarGrafo (entradas) {
     const re = /(?:^|\n)\s*(?:import|export)\b[^;]*?from\s*['"](\.[^'"]+)['"]|(?:^|\n)\s*import\s*['"](\.[^'"]+)['"]/g
     let m
     while ((m = re.exec(code))) await ir(join(dirname(f), m[1] || m[2]))
+    // Un import DESNUDO que se quedó sin reescribir tampoco resuelve en el navegador.
+    const desnudo = /(?:^|\n)(?:import|export)\b[^;'"]*?(?:from\s*)?['"](@dotrino\/[^'"]+)['"]/g
+    while ((m = desnudo.exec(code))) rotos.push(`${f} → ${m[1]}`)
   }
   for (const e of entradas) await ir(e)
   if (rotos.length) {

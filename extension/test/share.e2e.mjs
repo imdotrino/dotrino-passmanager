@@ -16,23 +16,18 @@
 // El proxio corre en ESTE proceso; los dos Chrome se conectan a él por ws://.
 //
 //   npm run test:compartir
+import { sibling, testProxy } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
 import { VAULT_PASSWORD } from './_vault.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const EXT = join(here, '..')
-const req = createRequire(join(here, '../../../dotrino-vault/test/x.mjs'))
 
-process.env.NODE_ENV = 'test'
-process.env.PROXY_DB_FILE = ':memory:'
-process.env.PORT = '0'
-const proxy = req('../../dotrino-proxy/server.js')
-const puerto = await proxy.start(0)
-const PROXY_URL = `ws://127.0.0.1:${puerto}`
+const testNet = await testProxy()
+const { proxy, url: PROXY_URL } = testNet
 
 const fallos = []
 const ok = (c, m) => { console.log((c ? '  ok    ' : '  FAIL  ') + m); if (!c) fallos.push(m) }
@@ -45,7 +40,7 @@ async function navegador (nombre) {
   const dir = await mkdtemp(join(tmpdir(), `pm-compartir-${nombre}-`))
   const ctx = await chromium.launchPersistentContext(dir, {
     headless: false,
-    args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+    args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...testNet.args],
     viewport: { width: 900, height: 820 },
   })
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 15000 })

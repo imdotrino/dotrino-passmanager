@@ -10,6 +10,7 @@
 //
 //   python3 -m http.server 8099 --directory web/test &
 //   node extension/test/replicas.e2e.mjs        # SHOTS=<carpeta> guarda capturas
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -28,7 +29,7 @@ const perfil = await mkdtemp(join(tmpdir(), 'pm-chrome-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
   viewport: { width: 1280, height: 800 },
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...OFFLINE],
 })
 
 const fallos = []

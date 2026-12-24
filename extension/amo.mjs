@@ -89,7 +89,7 @@ const version = await api(`/addons/addon/${slug}/versions/`, {
 console.log('version %s created (%s)', version.version, version.file?.status)
 
 // 4. Adjuntar el código fuente del WASM y la nota para quien revisa.
-const opaque = join(here, '../../dotrino-opaque')
+const opaque = join(process.env.DOTRINO_SIBLINGS || join(here, '../..'), 'dotrino-opaque')
 const source = execFileSync('git', ['-C', opaque, 'archive', '--format=zip', 'HEAD'], { maxBuffer: 64 * 1024 * 1024 })
 const sf = new FormData()
 sf.append('source', new Blob([source]), 'dotrino-opaque-source.zip')

@@ -10,29 +10,24 @@
 //   · las contraseñas de un respaldo NO entran aquí (viven en el worker) y se dice cuántas.
 //
 //   node extension/test/backup.e2e.mjs
+import { sibling, testProxy } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const EXT = join(here, '..')
-const req = createRequire(join(here, '../../../dotrino-vault/test/x.mjs'))
-process.env.NODE_ENV = 'test'
-process.env.PROXY_DB_FILE = ':memory:'
-process.env.PORT = '0'
-const proxy = req('../../dotrino-proxy/server.js')
-const puerto = await proxy.start(0)
-const PROXY_URL = `ws://127.0.0.1:${puerto}`
-const { sealBackup, openBackup } = await import(join(here, '../../../dotrino-vault/lib/src/core/backup.js'))
+const testNet = await testProxy()
+const { proxy, url: PROXY_URL } = testNet
+const { sealBackup, openBackup } = await import(sibling('dotrino-vault/lib/src/core/backup.js'))
 
 const _pw = await import(process.env.PLAYWRIGHT || 'playwright')
 const chromium = _pw.chromium || _pw.default?.chromium
 const perfil = await mkdtemp(join(tmpdir(), 'pm-respaldo-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...testNet.args],
   viewport: { width: 900, height: 820 },
 })
 const fallos = []
@@ -92,6 +87,7 @@ try {
   const proxyDrawer = abierto?.drawers.find((d) => d.owner === 'ns:proxy')
   ok(proxyDrawer?.vars.TOKEN.value === 'dos' && proxyDrawer?.vars.URL.value === 'https://x', 'lo exportado trae los valores de ahora')
   ok(!abierto?.drawers.some((d) => d.owner === 'passwords'), 'y no lleva contraseñas')
+  ok(testNet.redirected() > 0, 'lo que la pestaña abre por defecto llega al proxio de prueba')
   ok(!errores.length, 'sin errores de página' + (errores.length ? `: ${errores[0]}` : ''))
 } finally {
   await ctx.close()

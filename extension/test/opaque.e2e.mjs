@@ -15,6 +15,7 @@
 // que cierra el paquete de llaves del aparato.
 //
 //   npm run test:opaque
+import { testProxy } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -23,10 +24,11 @@ const _pw = await import(process.env.PLAYWRIGHT || 'playwright')
 const chromium = _pw.chromium || _pw.default?.chromium
 
 const EXT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const testNet = await testProxy()
 const perfil = await mkdtemp(join(tmpdir(), 'pm-opaque-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...testNet.args],
   viewport: { width: 900, height: 820 },
 })
 const fallos = []

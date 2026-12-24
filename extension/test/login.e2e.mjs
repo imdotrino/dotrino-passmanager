@@ -16,27 +16,22 @@
 // El proxio y la bóveda corren en ESTE proceso; Chrome se conecta a ellos por ws://.
 //
 //   npm run test:login
+import { sibling, testProxy } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const EXT = join(here, '..')
-const req = createRequire(join(here, '../../../dotrino-vault/test/x.mjs'))
 
-process.env.NODE_ENV = 'test'
-process.env.PROXY_DB_FILE = ':memory:'
-process.env.PORT = '0'
-const proxy = req('../../dotrino-proxy/server.js')
-const puerto = await proxy.start(0)
-const PROXY_URL = `ws://127.0.0.1:${puerto}`
+const testNet = await testProxy()
+const { proxy, url: PROXY_URL } = testNet
 
 // Los pilares se toman del repo del VAULT, que es donde están instalados: este repo no
 // depende de `@dotrino/opaque` (su copia viaja dentro de la extensión, vendorizada). Se
 // resuelven por ruta a propósito, para no añadirle dependencias de prueba al gestor.
-const V = (p) => join(here, '../../../dotrino-vault/', p)
+const V = (p) => sibling('dotrino-vault/' + p)
 const N = (p) => V('node_modules/' + p)
 const { makeDeviceKey, makeDeviceEncKey, signDelegationWith, pubkeyId } = await import(N('@dotrino/identity/vault/capabilities.js'))
 const { genesisActa, sealActa, applyChanges } = await import(N('@dotrino/identity/vault/acta.js'))
@@ -46,7 +41,7 @@ const { canonicalStringify } = await import(N('@dotrino/identity/vault/core.js')
 const { client: opaqueClient } = await import(N('@dotrino/opaque/src/index.js'))
 const { startDeviceVault } = await import(V('lib/src/index.js'))
 const { createLoginDesk, sealDeviceKeys, accountCode } = await import(V('lib/src/passwordLogins.js'))
-const { WebSocketProxyClient } = await import(N('@dotrino/proxy-client/src/index.js'))
+const { WebSocketProxyClient, makeEncKeypair } = await import(N('@dotrino/proxy-client/src/index.js'))
 
 const fallos = []
 const ok = (c, m) => { console.log((c ? '  ok    ' : '  FAIL  ') + m); if (!c) fallos.push(m) }
@@ -57,8 +52,10 @@ async function laBoveda () {
   const iss = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.publicKey))
   let acta = await sealActa({ acta: genesisActa({ pub: iss, label: 'la bóveda' }), privateKey: pair.privateKey })
   const issued = []; const revoked = []
+  // Lo que se le dice a una bóveda va sellado: necesita su llave de cifrado y anunciarla.
+  const cifrado = await makeEncKeypair()
   const identity = {
-    me: { publickey: iss, encryptionPubkey: null },
+    me: { publickey: iss, encryptionPubkey: cifrado.encPub },
     iss,
     get acta () { return acta },
     async profileActa () { return { acta, isMaster: true } },
@@ -80,7 +77,7 @@ async function laBoveda () {
     async revokeDelegation (nonce) { revoked.push({ nonce }); return { ok: true, nonce } }
   }
 
-  const client = new WebSocketProxyClient({ url: PROXY_URL, enableWebRTC: false, autoReconnect: false })
+  const client = new WebSocketProxyClient({ url: PROXY_URL, enableWebRTC: false, autoReconnect: false, myEncPub: cifrado.encPub, myEncPrivateKey: cifrado.privateKey })
   await client.connect()
   let guardado = null
   const logins = createLoginDesk({ load: () => (guardado ? JSON.parse(guardado) : null), save: (s) => { guardado = JSON.stringify(s) } })
@@ -112,7 +109,7 @@ const chromium = _pw.chromium || _pw.default?.chromium
 const perfil = await mkdtemp(join(tmpdir(), 'pm-login-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...testNet.args],
   viewport: { width: 900, height: 820 },
 })
 const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 15000 })

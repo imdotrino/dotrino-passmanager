@@ -3,6 +3,7 @@
 // pinta con dos perfiles distintos.
 //
 //   npm run test:action-icon
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -12,7 +13,7 @@ const EXT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const perfil = await mkdtemp(join(tmpdir(), 'pm-icon-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...OFFLINE],
 })
 const fallos = []
 const ok = (c, m) => { console.log((c ? '  ok    ' : '  FAIL  ') + m); if (!c) fallos.push(m) }

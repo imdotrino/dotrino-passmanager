@@ -8,15 +8,16 @@
 // los llamaba nadie: se podía crear un perfil y cambiarse a él, pero no ponerle nombre ni
 // borrarlo.
 // Se corre a mano, como sus hermanas:  node extension/test/profile.e2e.mjs
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const { chromium } = await import('playwright')
-const EXT = '/mnt/sda1/Dotrino/dotrino-passmanager/extension'
+const EXT = join(import.meta.dirname, '..')
 const perfil = await mkdtemp(join(tmpdir(), 'pm-perfil-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...OFFLINE],
   viewport: { width: 900, height: 900 },
 })
 const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 15000 })
@@ -51,7 +52,7 @@ ok(!!menu && menu.avatares >= 1, 'y cada perfil con su identicon, no una silueta
 
 // Y «Abrir mi perfil» lleva a la página, en OTRA pestaña: no te saca de donde estabas.
 const nueva = ctx.waitForEvent('page', { timeout: 10000 })
-await page.locator('dotrino-topbar').evaluate((tb) => tb.shadowRoot.querySelector('.prof-menu a.item').click())
+await page.locator('dotrino-topbar').evaluate((tb) => tb.shadowRoot.querySelector('.prof-menu a.item:not(.action)').click())
 const pagina = await nueva.catch(() => null)
 ok(!!pagina, '«Abrir mi perfil» abre una pestaña')
 ok(!!pagina && pagina.url().includes('/src/profile.html'), 'y es la PÁGINA del perfil')
@@ -83,7 +84,6 @@ const me = await ext.evaluate(() => new Promise((r) => chrome.runtime.sendMessag
 ok(me?.result?.nickname === 'Perfil de prueba', 'el nombre se guardó en el perfil: ' + JSON.stringify(me?.result?.nickname))
 
 ok(await card.locator('.panel-title').count() === 0, 'y SIN los paneles de reputación')
-await pagina.screenshot({ fullPage: true, path: '/tmp/claude-1000/-mnt-sda1-Dotrino/07b04585-15e7-481e-9e17-69baa9a969a3/scratchpad/perfil.png' })
 await ctx.close(); await rm(perfil, { recursive: true, force: true })
 console.log(fallos.length ? `\n${fallos.length} FAILURE(S)` : '\nALL GOOD')
 process.exit(fallos.length ? 1 : 0)

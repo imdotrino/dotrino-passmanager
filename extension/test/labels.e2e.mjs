@@ -14,6 +14,7 @@
 //
 //   npm run test:web &
 //   npm run test:labels
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -27,7 +28,7 @@ const SITE = process.env.SITE || 'http://localhost:8099'
 const profileDir = await mkdtemp(join(tmpdir(), 'pm-labels-'))
 const ctx = await chromium.launchPersistentContext(profileDir, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...OFFLINE],
   viewport: { width: 900, height: 900 },
 })
 const failures = []

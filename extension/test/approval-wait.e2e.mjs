@@ -6,6 +6,7 @@
 // deja mandar los mensajes del worker a mano.
 //
 //   node extension/test/approval-wait.e2e.mjs
+import { OFFLINE } from './_isolate.mjs'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, extname } from 'node:path'
@@ -45,7 +46,7 @@ const server = createServer(async (req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const url = `http://127.0.0.1:${server.address().port}/`
 
-const browser = await chromium.launch()
+const browser = await chromium.launch({ args: OFFLINE })
 let fallos = 0
 const ok = (cond, msg) => { console.log(`${cond ? '✔' : '✖'} ${msg}`); if (!cond) fallos++ }
 try {

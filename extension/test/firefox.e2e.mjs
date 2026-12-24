@@ -35,7 +35,11 @@ if (!existsSync(FIREFOX_BIN)) {
 
 const prof = await mkdtemp(join(tmpdir(), 'pm-ff-'))
 await writeFile(join(prof, 'user.js'),
-  `user_pref("extensions.webextensions.uuids", ${JSON.stringify(JSON.stringify({ 'passmanager@dotrino.com': UUID }))});\n`)
+  `user_pref("extensions.webextensions.uuids", ${JSON.stringify(JSON.stringify({ 'passmanager@dotrino.com': UUID }))});\n` +
+  // Sin red: todo lo que no sea esta máquina va a un proxy HTTP que no existe.
+  'user_pref("network.proxy.type", 1);\n' +
+  ['http', 'ssl'].map((p) => `user_pref("network.proxy.${p}", "127.0.0.1");\nuser_pref("network.proxy.${p}_port", 9);\n`).join('') +
+  'user_pref("network.proxy.no_proxies_on", "localhost, 127.0.0.1");\n')
 
 const site = createServer((_, res) => {
   res.setHeader('content-type', 'text/html')

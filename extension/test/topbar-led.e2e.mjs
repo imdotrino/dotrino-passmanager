@@ -3,6 +3,7 @@
 // «solo en este navegador», y el menú lleva a adoptar la cuenta de una bóveda.
 //
 //   node extension/test/topbar-led.e2e.mjs
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -14,7 +15,7 @@ const EXT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const perfil = await mkdtemp(join(tmpdir(), 'pm-led-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...OFFLINE],
 })
 const fallos = []
 const ok = (c, m) => { console.log((c ? '  ok    ' : '  FAIL  ') + m); if (!c) fallos.push(m) }

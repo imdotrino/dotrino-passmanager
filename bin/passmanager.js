@@ -453,9 +453,17 @@ async function serve (...args) {
   // cualquiera que conozca el token. Sin transporte del perfil: esta bóveda no abre el cajón
   // `transport` (TURN y buzón); lo grande no viaja por aquí.
   let known = []
-  const { WebSocketProxyClient } = await import('@dotrino/proxy-client')
+  const { WebSocketProxyClient, makeEncKeypair } = await import('@dotrino/proxy-client')
+  // LA LLAVE DE CIFRADO DEL TRANSPORTE: sin ella la bóveda no dice a qué llave sellarle y un
+  // aparato de hoy no puede emparejarse (nada va en claro). Una por arranque: se anuncia
+  // firmada y va en la respuesta al saludo, así que nadie tiene que recordarla.
+  const transportKey = await makeEncKeypair()
+  // La misma dirección va en la invitación: sin decírsela a `startDeviceVault`, mandaba a los
+  // aparatos al proxio por defecto aunque este proceso escuchara en otro.
+  const proxyUrl = process.env.DOTRINO_PROXY || 'wss://proxy.dotrino.com'
   const client = new WebSocketProxyClient({
-    url: process.env.DOTRINO_PROXY || 'wss://proxy.dotrino.com',
+    url: proxyUrl,
+    myEncPub: transportKey.encPub, myEncPrivateKey: transportKey.privateKey,
     autoReconnect: true, maxReconnectAttempts: 100000, reconnectDelay: 4000,
     acceptDirectFrom: (token) => {
       const pub = client.pubkeyOfToken(token)
@@ -464,11 +472,10 @@ async function serve (...args) {
     bluetooth: true, lan: true
   })
   await client.connect()
-  const handle = await startDeviceVault(identity, { client })
+  const handle = await startDeviceVault(identity, { client, proxyUrl })
 
-  // El sellado del gestor sobre el MISMO cliente: el protocolo de la CA viaja en claro
-  // a propósito (un enrolamiento es público hasta que hay cert) y lo que se sella es lo
-  // del gestor. Por eso `isSealed` mira su marca y no otra.
+  // El sellado del gestor sobre el MISMO cliente: lo de la CA lo sella el pilar con la llave
+  // de transporte de arriba, y esto es lo del gestor. Por eso `isSealed` mira su marca.
   handle.client.updateConfig({
     sealing: {
       async seal (msg, peerEncPub) {
@@ -518,7 +525,9 @@ async function serve (...args) {
     // Sin mostrador de administración: los aparatos se conectan y se quitan aquí, en la
     // bóveda, que es donde está el acta. Un aparato no administra a los demás.
     onRequest: r => {
-      console.log('[%s] %s %s %s', new Date(r.ts).toISOString(), r.op, r.outcome, r.from.slice(0, 24) + '…')
+      // El responder de sobres no trae hora, y de un pedido anónimo no hay `from`: escribir la
+      // línea no puede lanzar, que corre suelto y se lleva el proceso por delante.
+      console.log('[%s] %s %s %s', new Date().toISOString(), r.op, r.outcome, r.from ? r.from.slice(0, 24) + '…' : '?')
     },
   })
   responder.start()

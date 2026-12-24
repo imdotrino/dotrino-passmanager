@@ -8,6 +8,7 @@
 // passkey de OTRO sitio diciendo que es él (el origen sale del remitente, no del mensaje).
 //
 //   node test/passkey-step.e2e.mjs
+import { OFFLINE } from './_isolate.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -27,7 +28,7 @@ const SITE = `http://localhost:${server.address().port}/`
 const perfil = await mkdtemp(join(tmpdir(), 'pm-passkey-'))
 const ctx = await chromium.launchPersistentContext(perfil, {
   headless: false,
-  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox'],
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--no-sandbox', ...OFFLINE],
 })
 const fallos = []
 const ok = (c, m) => { console.log((c ? '  ok    ' : '  FAIL  ') + m); if (!c) fallos.push(m) }
